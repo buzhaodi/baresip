@@ -1,9 +1,13 @@
 #pragma once
 #include <QStringList>
+#include <memory>
+
+struct config;
 
 class ConfigStore {
 public:
     explicit ConfigStore(QString directory);
+    ~ConfigStore();
     bool load(QStringList &config, QStringList &accounts);
     QString location() const { return path; }
 
@@ -16,6 +20,7 @@ public:
 
 private:
     QString path;
+    std::unique_ptr<const struct config> defaults;
     QByteArray originalConfig, originalAccounts;
     bool loaded = false;
 };

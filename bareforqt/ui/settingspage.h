@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sip/types.h"
+#include "sip/devices.h"
 #include "config/configstore.h"
 
 #include <QWidget>
@@ -19,11 +20,13 @@ public:
     void setAccounts(const QVector<SipAccount> &accounts);
     void setIdle(bool idle);
     void setAccountUpdate(const QString &message);
+    void setDeviceCatalog(const DeviceCatalog &devices);
     void setModules(const QStringList &modules);
 
 signals:
     void applyRequested();
     void accountsSaved(QString contents);
+    void scanDevicesRequested();
 
 private:
     void showSection();
@@ -38,5 +41,6 @@ private:
     QPushButton *applyButton;
     int selectedAccount = -1;
     QStringList activeModules;
+    DeviceCatalog catalog;
     bool idle = true, applyPending = false;
 };

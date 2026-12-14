@@ -17,4 +17,4 @@ struct SipCall {
     QStringList outputs;
 };
 
-enum class SipAction { Dial, Answer, Hangup, Mute, Hold, Digit, Transfer, Output, Gain, UpdateAccounts, Stop };
+enum class SipAction { Dial, Answer, Hangup, Mute, Hold, Digit, Transfer, Output, Gain, UpdateAccounts, ScanDevices, Stop };

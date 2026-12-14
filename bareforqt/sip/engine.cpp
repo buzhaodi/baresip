@@ -45,9 +45,9 @@ void SipEngine::shutdown()
     wait();
 }
 
-QImage SipEngine::frame(quintptr stream)
+VideoFrames SipEngine::framesFor(quintptr stream)
 {
-    return videoDisplay.frame(stream);
+    return videoDisplay.framesFor(stream);
 }
 
 void SipEngine::receive(int code, void *data, void *context)
@@ -169,6 +169,7 @@ void SipEngine::run()
                 loaded.append(QString::fromUtf8(module->name));
             }
             emit modulesLoaded(loaded);
+            emit deviceCatalogReady(collectDevices());
             emit ready(list_count(baresip_aucodecl()),
                        list_count(baresip_vidcodecl()));
             tick(this);

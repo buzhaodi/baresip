@@ -41,9 +41,14 @@ QString fileTarget(const QString &path)
 }
 }
 
-ConfigStore::ConfigStore(QString directory) : path(std::move(directory))
+// The settings page is constructed before the SIP thread starts, so this is
+// a copy of Baresip's defaults, independent of the mutable live configuration.
+ConfigStore::ConfigStore(QString directory)
+    : path(std::move(directory)), defaults(std::make_unique<const struct config>(*conf_config()))
 {
 }
+
+ConfigStore::~ConfigStore() = default;
 
 bool ConfigStore::load(QStringList &config, QStringList &accounts)
 {
@@ -87,7 +92,7 @@ ConfigStore::SaveResult ConfigStore::save(const QStringList &config, const QStri
         int error = newConfig.isEmpty() ? 0 : conf_alloc_buf(&parsed,
             reinterpret_cast<const uint8_t *>(newConfig.constData()), newConfig.size());
         if (!error && parsed) {
-            struct config candidate = {};
+            auto candidate = *defaults;
             error = config_parse_conf(&candidate, parsed);
         }
         mem_deref(parsed);

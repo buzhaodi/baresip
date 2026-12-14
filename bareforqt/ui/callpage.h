@@ -2,6 +2,7 @@
 #include "sip/types.h"
 #include <QWidget>
 
+struct VideoFrames;
 class CallControls;
 class VideoView;
 class QLabel;
@@ -17,7 +18,7 @@ public:
     void setVideoAvailable(bool available);
     void forgetCall(const QString &id);
     quintptr videoStream() const;
-    void showFrame(const QImage &frame);
+    void showFrames(const VideoFrames &frames);
 
 signals:
     void newCall();

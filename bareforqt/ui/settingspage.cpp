@@ -70,16 +70,19 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     status = new QLabel;
     status->setWordWrap(true);
     auto *reload = new QPushButton(tr("重新载入"));
+    auto *scanDevices = new QPushButton(tr("重新扫描设备"));
     auto *saveButton = new QPushButton(tr("保存设置"));
     saveButton->setProperty("primary", true);
     applyButton = new QPushButton(tr("重启应用设置"));
     applyButton->setEnabled(false);
     buttons->addWidget(status, 1);
+    buttons->addWidget(scanDevices);
     buttons->addWidget(reload);
     buttons->addWidget(saveButton);
     buttons->addWidget(applyButton);
     layout->addLayout(buttons);
     connect(sections, &QTreeWidget::currentItemChanged, this, &SettingsPage::showSection);
+    connect(scanDevices, &QPushButton::clicked, this, &SettingsPage::scanDevicesRequested);
     connect(reload, &QPushButton::clicked, this, &SettingsPage::load);
     connect(saveButton, &QPushButton::clicked, this, &SettingsPage::save);
     connect(applyButton, &QPushButton::clicked, this, &SettingsPage::applyRequested);
@@ -133,11 +136,11 @@ void SettingsPage::showSection()
         return;
     QWidget *page;
     if (key == "Accounts") {
-        page = new AccountSettings(accounts, selectedAccount, sipAccounts, [this] { showSection(); });
+        page = new AccountSettings(accounts, selectedAccount, sipAccounts, catalog, [this] { showSection(); });
     } else if (key == "Raw") {
         page = new AdvancedConfig(config);
     } else {
-        page = new ConfigForm(config, key, sections->currentItem()->text(0), activeModules);
+        page = new ConfigForm(config, key, sections->currentItem()->text(0), activeModules, catalog);
     }
     page->setObjectName("card");
     details->setWidget(page);
@@ -165,4 +168,11 @@ void SettingsPage::save()
 void SettingsPage::setAccountUpdate(const QString &message)
 {
     status->setText(applyPending ? message + tr(" 其他设置需重启生效。") : message);
+}
+
+
+void SettingsPage::setDeviceCatalog(const DeviceCatalog &devices)
+{
+    catalog = devices;
+    showSection();
 }

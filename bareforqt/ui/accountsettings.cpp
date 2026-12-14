@@ -16,7 +16,7 @@ void refreshLater(AccountSettings *settings, const std::function<void()> &refres
 }
 
 AccountSettings::AccountSettings(QStringList &accounts, int &selectedAccount,
-                                 const QVector<SipAccount> &sipAccounts,
+                                 const QVector<SipAccount> &sipAccounts, const DeviceCatalog &catalog,
                                  const std::function<void()> &refresh, QWidget *parent)
     : QWidget(parent)
 {
@@ -148,7 +148,7 @@ AccountSettings::AccountSettings(QStringList &accounts, int &selectedAccount,
             });
             continue;
         }
-        formField(advanced, fieldLabel(key), parameterValue(tail, key), field.kind, field.choices, field.example,
+        configField(key == "dtmfmode" ? form : advanced, key, parameterValue(tail, key), field.kind, field.choices, field.example, catalog,
                   [currentParts, editPart, key, registerAccount](const QString &value) {
             editPart(&AccountLine::parameters, setParameter(currentParts().parameters, key, value));
             if (key == "regint") {

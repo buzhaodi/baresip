@@ -19,11 +19,11 @@ choices = {
     "sip_tls_resumption": "all,none,ids,tickets",
     "rtp_rxmode": "main,thread",
     "net_af": "ipv4,ipv6",
-    "ausrc_format": "s16,s32,float,s24_3",
-    "auplay_format": "s16,s32,float,s24_3",
-    "auenc_format": "s16,s32,float,s24_3",
-    "audec_format": "s16,s32,float,s24_3",
-    "videnc_format": "yuv420p,yuv422p,yuv444p,nv12,nv21,rgb32,argb",
+    "ausrc_format": "s16,float,s24_3le",
+    "auplay_format": "s16,float,s24_3le",
+    "auenc_format": "s16,float,s24_3le",
+    "audec_format": "s16,float,s24_3le",
+    "videnc_format": "yuv420p,yuyv422,uyvy422,rgb32,argb,rgb565,nv12,nv21,yuv444p,yuv422p",
     "audio_jitter_buffer_type": "off,fixed,adaptive",
     "video_jitter_buffer_type": "off,fixed,adaptive",
     "opus_application": "voip,audio",
@@ -37,6 +37,22 @@ choices = {
     "100rel": "yes,no,required",
     "sip_autoanswer_beep": "off,on,local",
     "dtmfmode": "rtpevent,info,auto",
+    "sipnat": "outbound,rport",
+    "ice_policy": "all,relay",
+    "vidinfo_layout": "top,bottom",
+    "statmode_default": "off,call",
+    "avformat_pass_through": "yes,no",
+    "webrtc_aec_ns": "off,low,moderate,high,veryhigh",
+    "webrtc_aec_agc_mode": "adaptive,fixed",
+    "avformat_rtsp_transport": "tcp,udp,udp_multicast,http,https",
+    "dtls_srtp_use_ec": "prime256v1,secp384r1,secp521r1",
+    "aac_aot": "2,5,29,23,39",
+    "aac_constantduration": "480,512,1024,2048",
+    "aac_samplerate": "8000,11025,12000,16000,22050,24000,32000,44100,48000,64000,88200,96000",
+    "aac_channels": "1,2",
+    "codec2_mode": "0,1,2,3,4,5,8",
+    "opus_ms_channels": "2,4",
+
 }
 
 lookup = re.compile(
@@ -88,7 +104,8 @@ modules = sorted(path.name for path in (root / "modules").iterdir()
                  if (path / "CMakeLists.txt").is_file())
 applications = set()
 for module in modules:
-    for source in sorted((root / "modules" / module).rglob("*.c")):
+    sources = root / "modules" / module
+    for source in sorted([*sources.rglob("*.c"), *sources.rglob("*.cpp")]):
         source_text = source.read_text()
         scan(module, source_text)
         if re.search(r'DECL_EXPORTS\([^)]*\)\s*=\s*\{\s*"[^"]+",\s*"application"', source_text):

@@ -35,6 +35,22 @@ bool cameraAvailable(const QString &path)
 }
 }
 
+DeviceOptions linuxCameras()
+{
+    DeviceOptions devices;
+    const QDir directory("/dev");
+    for (const auto &name : directory.entryList({"video*"}, QDir::System | QDir::Files, QDir::Name)) {
+        const auto path = directory.filePath(name);
+        if (!cameraAvailable(path))
+            continue;
+        QFile description("/sys/class/video4linux/" + name + "/name");
+        const auto camera = description.open(QIODevice::ReadOnly)
+            ? QString::fromUtf8(description.readLine()).trimmed() : QString();
+        devices.append({"v4l2," + path, camera.isEmpty() ? path : camera + " (" + path + ")"});
+    }
+    return devices;
+}
+
 VideoDevices configureVideoDevices()
 {
     auto &config = conf_config()->video;

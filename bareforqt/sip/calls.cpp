@@ -67,7 +67,10 @@ SipCall describeCall(struct call *call)
     if (const auto *codec = audio_codec(call_audio(call), false))
         result.codec = fromSip(codec->name);
     if (auto *video = call_video(call)) {
-        if (const auto *codec = video_codec(video, false)) {
+        const auto *codec = video_codec(video, false);
+        if (!codec)
+            codec = video_codec(video, true);
+        if (codec) {
             result.video = reinterpret_cast<quintptr>(video);
             result.videoCodec = fromSip(codec->name);
         }
@@ -77,6 +80,10 @@ SipCall describeCall(struct call *call)
 
 void SipEngine::execute(const Request &request)
 {
+    if (request.action == SipAction::ScanDevices) {
+        emit deviceCatalogReady(collectDevices());
+        return;
+    }
     if (request.action == SipAction::UpdateAccounts) {
         pendingAccounts = QString::fromUtf8(request.value).split(u'\n');
         accountUpdateDeferred = false;

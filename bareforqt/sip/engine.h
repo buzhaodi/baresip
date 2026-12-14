@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.h"
+#include "devices.h"
 #include "videodisplay.h"
 
 #include <QHash>
@@ -22,7 +23,7 @@ public:
     ~SipEngine() override;
     bool send(SipAction action, const QString &id = {}, const QString &value = {}, bool flag = false);
     void shutdown();
-    QImage frame(quintptr stream);
+    VideoFrames framesFor(quintptr stream);
 
 signals:
     void ready(bool audio, bool video);
@@ -32,6 +33,7 @@ signals:
     void restartRejected();
     void accountUpdate(QString message);
     void videoStatus(QString message);
+    void deviceCatalogReady(DeviceCatalog catalog);
     void problem(QString message);
 
 protected:

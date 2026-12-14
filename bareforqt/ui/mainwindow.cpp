@@ -6,7 +6,7 @@
 
 #include <QtWidgets>
 
-MainWindow::MainWindow(const QString &path) : engine(path)
+MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { quit(); })
 {
     setWindowTitle(tr("BareForQt"));
     resize(1220, 760);
@@ -73,6 +73,11 @@ MainWindow::MainWindow(const QString &path) : engine(path)
             settings->setAccountUpdate(tr("已保存账号。SIP 引擎未运行，请重启客户端以应用。"));
     });
     connect(&engine, &SipEngine::accountUpdate, settings, &SettingsPage::setAccountUpdate);
+    connect(&engine, &SipEngine::deviceCatalogReady, settings, &SettingsPage::setDeviceCatalog);
+    connect(settings, &SettingsPage::scanDevicesRequested, this, [this] {
+        if (!engine.send(SipAction::ScanDevices))
+            settings->setAccountUpdate(tr("SIP 引擎未运行，暂时无法扫描设备。"));
+    });
     connect(&engine, &SipEngine::videoStatus, dialer, &DialerPage::setVideoStatus);
     connect(&engine, &SipEngine::modulesLoaded, settings, &SettingsPage::setModules);
     connect(&engine, &SipEngine::restartRejected, this, [this] { restartPending = false; });
@@ -81,6 +86,15 @@ MainWindow::MainWindow(const QString &path) : engine(path)
         dialer->setAccounts(accounts);
         settings->setAccounts(accounts);
         settings->setIdle(noCalls);
+        QSet<QString> ringing;
+        for (const auto &call : calls) {
+            if (!call.incoming)
+                continue;
+            ringing.insert(call.id);
+            if (!incoming.contains(call.id))
+                tray.notifyIncoming(call.name.isEmpty() ? call.address : call.name);
+        }
+        incoming = std::move(ringing);
         callsPage->setCalls(calls);
     });
     connect(&engine, &SipEngine::ended, this, [this](const SipCall &call) {
@@ -111,7 +125,7 @@ MainWindow::MainWindow(const QString &path) : engine(path)
     connect(frameTimer, &QTimer::timeout, this, [this] {
         const auto stream = callsPage->videoStream();
         if (pages->currentWidget() == callsPage && stream)
-            callsPage->showFrame(engine.frame(stream));
+            callsPage->showFrames(engine.framesFor(stream));
     });
     frameTimer->start();
     dialer->setHistory(history.entries());
@@ -122,7 +136,7 @@ void MainWindow::restart()
 {
     if (QProcess::startDetached(QCoreApplication::applicationFilePath(),
                                 QCoreApplication::arguments().mid(1))) {
-        QCoreApplication::quit();
+        quit();
     } else {
         statusBar()->showMessage(tr("无法重启 BareForQt。"), 10000);
     }
@@ -132,4 +146,21 @@ void MainWindow::openCalls()
 {
     navigation->button(1)->setChecked(true);
     pages->setCurrentIndex(1);
+}
+
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (!exiting && tray.available()) {
+        hide();
+        event->ignore();
+        return;
+    }
+    QMainWindow::closeEvent(event);
+}
+
+void MainWindow::quit()
+{
+    exiting = true;
+    QCoreApplication::quit();
 }

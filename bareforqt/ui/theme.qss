@@ -31,3 +31,5 @@ QListWidget::item:selected { background: #d8e8ff; color: #1243a4; }
 
 QTreeWidget::item { padding: 6px; }
 QTreeWidget::item:selected { background: #d8e8ff; color: #1243a4; }
+QWidget#cameraPreview { background: #132344; border: 1px solid #d5e6ff; border-radius: 8px; }
+QLabel#cameraPreviewTitle { color: white; }

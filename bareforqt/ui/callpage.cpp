@@ -154,9 +154,9 @@ quintptr CallPage::videoStream() const
     return picture->stream();
 }
 
-void CallPage::showFrame(const QImage &frame)
+void CallPage::showFrames(const VideoFrames &frames)
 {
-    picture->showFrame(frame);
+    picture->showFrames(frames);
 }
 
 void CallPage::refreshCall()

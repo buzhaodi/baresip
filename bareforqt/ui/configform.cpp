@@ -8,6 +8,7 @@
 using namespace ConfigDocument;
 
 ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString &label, const QStringList &activeModules,
+                       const DeviceCatalog &catalog,
                        QWidget *parent)
     : QWidget(parent)
 {
@@ -50,24 +51,17 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
     }
     int count = 0;
     if (group == "Video") {
-        auto *help = new QLabel(tr("留空时会自动查找本机摄像头。也可指定驱动和设备，例如 v4l2,/dev/video0。"
+        auto *help = new QLabel(tr("选择摄像头，或使用默认值自动查找本机摄像头。"
                                   "没有摄像头时仍可接收对方视频。"));
         help->setWordWrap(true);
         form->addRow(help);
     }
-    for (const auto &field : fields) {
+    auto addField = [&](const Field &field) {
         const QString key = QString::fromUtf8(field.key);
-        const bool videoField = key.startsWith("video_") || key.startsWith("videnc_");
-        const bool mediaGroup = group == "Video" || group == "Audio";
-        if (mediaGroup ? (qstrcmp(field.group, "Audio & Video") || videoField != (group == "Video"))
-                       : group != field.group)
-            continue;
-        if (key == "module" || key == "module_app" || key == "module_tmp")
-            continue;
         QStringList current = values(config, key);
         const bool multiple = qstrcmp(field.kind, "apply") == 0;
         const QString first = multiple ? current.join(u'\n') : current.value(0);
-        formField(form, fieldLabel(key), first, field.kind, field.choices, field.example,
+        configField(form, key, first, field.kind, field.choices, field.example, catalog,
                   [&config, key, current, multiple](const QString &value) mutable {
             if (multiple) {
                 current = value.split(u'\n', Qt::SkipEmptyParts);
@@ -81,6 +75,26 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
             setValues(config, key, replacement);
         });
         ++count;
+    };
+
+    const QStringList primary = group == "Audio" ? QStringList{"audio_source", "audio_player", "audio_alert"}
+                             : group == "Video" ? QStringList{"video_source", "video_size", "video_fps"}
+                                                : QStringList{};
+    for (const auto &key : primary) {
+        for (const auto &field : fields)
+            if (key == field.key && !qstrcmp(field.group, "Audio & Video"))
+                addField(field);
+    }
+    for (const auto &field : fields) {
+        const QString key = QString::fromUtf8(field.key);
+        const bool videoField = key.startsWith("video_") || key.startsWith("videnc_");
+        const bool mediaGroup = group == "Video" || group == "Audio";
+        if (mediaGroup ? (qstrcmp(field.group, "Audio & Video") || videoField != (group == "Video"))
+                       : group != field.group)
+            continue;
+        if (primary.contains(key) || key == "module" || key == "module_app" || key == "module_tmp")
+            continue;
+        addField(field);
     }
     if (!count)
         form->addRow(new QLabel(tr("此模块没有独立配置项。")));

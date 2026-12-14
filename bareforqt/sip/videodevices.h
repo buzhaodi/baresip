@@ -1,9 +1,10 @@
 #pragma once
-#include <QString>
+#include "devices.h"
 
 struct VideoDevices {
     bool canSend;
     QString description;
 };
 
+DeviceOptions linuxCameras();
 VideoDevices configureVideoDevices();

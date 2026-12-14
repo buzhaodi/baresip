@@ -1,17 +1,18 @@
 #pragma once
-#include <QHash>
 #include <QImage>
-#include <QMutex>
 
 struct vidisp;
+
+struct VideoFrames {
+    QImage remote;
+    QImage local;
+};
 
 class VideoDisplay {
 public:
     int start();
     void stop();
-    QImage frame(quintptr stream);
+    VideoFrames framesFor(quintptr stream);
 private:
     struct vidisp *display = nullptr;
-    QMutex mutex;
-    QHash<quintptr, QImage> frames;
 };

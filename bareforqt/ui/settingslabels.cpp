@@ -92,7 +92,10 @@ QString fieldLabel(const QString &key)
         {"pcp_server","PCP 服务器"}, {"selfview_size","本地预览尺寸"}, {"video_selfview","本地预览方式"},
         {"snd_path","录音文件目录"}, {"vidinfo_layout","视频信息布局"},
         {"vp8_enc_cpuused","VP8 编码速度"}, {"vp8_enc_threads","VP8 编码线程数"},
-        {"vumeter_stderr","在标准错误输出音量"}
+        {"vumeter_stderr","在标准错误输出音量"}, {"zrtp_parallel","并行启动 ZRTP"},
+        {"webrtc_aec_agc","自动增益控制"}, {"webrtc_aec_agc_limiter","启用增益限制器"},
+        {"webrtc_aec_ns","噪声抑制级别"}, {"webrtc_aec_agc_mode","自动增益模式"},
+        {"webrtc_aec_agc_target_level","自动增益目标电平"}, {"webrtc_aec_agc_compression_gain","自动增益压缩增量"}
     };
     if (key.contains("_jitter_buffer_")) {
         const auto media = key.startsWith("audio") ? QStringLiteral("音频") : QStringLiteral("视频");
@@ -113,7 +116,9 @@ QString optionLabel(const QString &value)
         {"ids","会话标识"}, {"tickets","会话票据"}, {"window","独立窗口"}, {"pip","画中画"},
         {"main","主线程"}, {"thread","独立线程"}, {"system","系统总线"}, {"session","会话总线"},
         {"voip","语音"}, {"audio","通用音频"}, {"info","SIP INFO"}, {"rtpevent","RTP 事件"},
-        {"s16","16 位整数"}, {"s32","32 位整数"}, {"float","浮点"}, {"s24_3","24 位整数"}
+        {"relay","仅使用中继"}, {"top","顶部"}, {"bottom","底部"}, {"call","通话中显示"},
+        {"outbound","SIP Outbound"}, {"rport","对称响应端口（rport）"}, {"low","低"}, {"moderate","中"}, {"high","高"}, {"veryhigh","很高"}, {"udp_multicast","UDP 组播"},
+        {"s16","16 位整数"}, {"s32","32 位整数"}, {"float","浮点"}, {"s24_3le","24 位整数"}
     };
     return labels.value(value, value);
 }

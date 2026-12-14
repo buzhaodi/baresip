@@ -1,6 +1,7 @@
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-file(GLOB_RECURSE module_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/*.c")
+file(GLOB_RECURSE module_sources CONFIGURE_DEPENDS
+  "${PROJECT_SOURCE_DIR}/modules/*.c" "${PROJECT_SOURCE_DIR}/modules/*.cpp")
 file(GLOB module_build_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/*/CMakeLists.txt")
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fields.h"
   COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/fields.py"
@@ -16,6 +17,7 @@ set(qt_sources
   sip/calls.cpp
   sip/accounts.cpp
   sip/videodevices.cpp
+  sip/devices.cpp
   sip/videodisplay.cpp
   sip/audiogain.cpp
   sip/runtimeconfig.cpp
@@ -30,6 +32,7 @@ set(qt_sources
   ui/advancedconfig.cpp
   storage/callhistory.cpp
   ui/mainwindow.cpp
+  ui/tray.cpp
   ui/dialerpage.cpp
   ui/callpage.cpp
   ui/callcontrols.cpp
@@ -43,3 +46,14 @@ target_include_directories(bareforqt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PR
 target_link_libraries(bareforqt PRIVATE Qt6::Widgets baresip ${LINKLIBS})
 target_compile_definitions(bareforqt PRIVATE BAREFORQT_MODULE_DIR="$<TARGET_FILE_DIR:baresip_exe>")
 add_dependencies(bareforqt baresip_exe ${MODULES_DETECTED})
+
+
+# FFmpeg exposes codec, format and hardware names accepted by the modules.
+if(TARGET avcodec OR TARGET avformat)
+  find_package(FFMPEG QUIET COMPONENTS avcodec avformat avutil)
+  if(FFMPEG_FOUND)
+    target_include_directories(bareforqt PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_libraries(bareforqt PRIVATE ${FFMPEG_LIBRARIES})
+    target_compile_definitions(bareforqt PRIVATE BAREFORQT_FFMPEG)
+  endif()
+endif()
