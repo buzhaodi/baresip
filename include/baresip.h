@@ -1215,6 +1215,7 @@ struct vidisp_st;
 /** Video Display parameters */
 struct vidisp_prm {
 	bool fullscreen;  /**< Enable fullscreen display                    */
+	const struct video *video; /**< Stream identity for embedded displays */
 };
 
 typedef void (vidisp_resize_h)(const struct vidsz *size, void *arg);
@@ -1246,6 +1247,7 @@ int vidisp_alloc(struct vidisp_st **stp, struct list *vidispl,
 		 const char *name,
 		 struct vidisp_prm *prm, const char *dev,
 		 vidisp_resize_h *resizeh, void *arg);
+void video_set_display_override(const struct vidisp *display);
 const struct vidisp *vidisp_find(const struct list *vidispl, const char *name);
 
 

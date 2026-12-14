@@ -1228,6 +1228,19 @@ static void vidisp_resize_handler(const struct vidsz *sz, void *arg)
 
 
 /* Set the video display - can be called multiple times */
+static const struct vidisp *display_override;
+
+
+/**
+ * Set a process-local video display for embedded clients. The caller must
+ * keep it registered until all video streams have stopped.
+ */
+void video_set_display_override(const struct vidisp *display)
+{
+	display_override = display;
+}
+
+
 static int set_vidisp(struct vrx *vrx)
 {
 	struct vidisp *vd;
@@ -1238,8 +1251,11 @@ static int set_vidisp(struct vrx *vrx)
 
 	vrx->vidisp_prm.fullscreen = vrx->video->cfg.fullscreen;
 
-	vd = (struct vidisp *)vidisp_find(baresip_vidispl(),
-					  vrx->module);
+	vrx->vidisp_prm.video = vrx->video;
+	vd = (struct vidisp *)display_override;
+	if (!vd)
+		vd = (struct vidisp *)vidisp_find(baresip_vidispl(),
+						  vrx->module);
 	if (!vd)
 		return ENOENT;
 

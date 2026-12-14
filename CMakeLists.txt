@@ -15,6 +15,11 @@ cmake_minimum_required(VERSION 3.18...4.0)
 
 project(baresip VERSION 4.14.0)
 
+option(BAREFORQT "Build the Qt 6 desktop softphone" OFF)
+if(BAREFORQT)
+  enable_language(CXX)
+endif()
+
 set(PROJECT_SOVERSION 30) # bump if ABI breaks
 
 # Pre-release identifier, comment out on a release
@@ -320,6 +325,9 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/libbaresip.pc
 
 add_subdirectory(webrtc)
 add_subdirectory(test)
+if(BAREFORQT)
+  add_subdirectory(bareforqt)
+endif()
 
 
 ##############################################################################

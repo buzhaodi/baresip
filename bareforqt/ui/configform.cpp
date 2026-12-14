@@ -1,0 +1,102 @@
+#include "configform.h"
+#include "formfield.h"
+#include "settingslabels.h"
+#include "config/configdocument.h"
+#include "fields.h"
+#include <QtWidgets>
+
+using namespace ConfigDocument;
+
+ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString &label, const QStringList &activeModules,
+                       QWidget *parent)
+    : QWidget(parent)
+{
+    if (group == "Modules") {
+        showModuleList(config);
+        return;
+    }
+    auto *form = new QFormLayout(this);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->addRow(new QLabel(label));
+    for (const auto &module : modules) {
+        if (group != module.name)
+            continue;
+        QStringList listed = values(config, "module");
+        listed.append(values(config, "module_app"));
+        const bool configured = std::any_of(listed.begin(), listed.end(), [&module](const QString &name) {
+            return QFileInfo(name).baseName() == module.name;
+        });
+        const QString state = activeModules.contains(group) ? tr("已加载")
+                           : module.built ? tr("已编译，未加载") : tr("当前版本未编译此模块");
+        form->addRow(tr("运行状态"), new QLabel(state));
+        auto *enabled = new QCheckBox(tr("启动时加载"));
+        enabled->setChecked(configured);
+        form->addRow(enabled);
+        connect(enabled, &QCheckBox::toggled, this, [&config, group, application = module.application](bool checked) {
+            if (checked) {
+                const QString key = application ? QStringLiteral("module_app") : QStringLiteral("module");
+                auto list = values(config, key);
+                list.append(group + ".so");
+                setValues(config, key, list);
+            } else {
+                for (const QString &key : {QStringLiteral("module"), QStringLiteral("module_app")}) {
+                    auto list = values(config, key);
+                    list.removeIf([&group](const QString &name) { return QFileInfo(name).baseName() == group; });
+                    setValues(config, key, list);
+                }
+            }
+        });
+        break;
+    }
+    int count = 0;
+    if (group == "Video") {
+        auto *help = new QLabel(tr("留空时会自动查找本机摄像头。也可指定驱动和设备，例如 v4l2,/dev/video0。"
+                                  "没有摄像头时仍可接收对方视频。"));
+        help->setWordWrap(true);
+        form->addRow(help);
+    }
+    for (const auto &field : fields) {
+        const QString key = QString::fromUtf8(field.key);
+        const bool videoField = key.startsWith("video_") || key.startsWith("videnc_");
+        const bool mediaGroup = group == "Video" || group == "Audio";
+        if (mediaGroup ? (qstrcmp(field.group, "Audio & Video") || videoField != (group == "Video"))
+                       : group != field.group)
+            continue;
+        if (key == "module" || key == "module_app" || key == "module_tmp")
+            continue;
+        QStringList current = values(config, key);
+        const bool multiple = qstrcmp(field.kind, "apply") == 0;
+        const QString first = multiple ? current.join(u'\n') : current.value(0);
+        formField(form, fieldLabel(key), first, field.kind, field.choices, field.example,
+                  [&config, key, current, multiple](const QString &value) mutable {
+            if (multiple) {
+                current = value.split(u'\n', Qt::SkipEmptyParts);
+            } else {
+                if (current.isEmpty())
+                    current.append(QString());
+                current[0] = value;
+            }
+            auto replacement = current;
+            replacement.removeAll(QString());
+            setValues(config, key, replacement);
+        });
+        ++count;
+    }
+    if (!count)
+        form->addRow(new QLabel(tr("此模块没有独立配置项。")));
+}
+
+void ConfigForm::showModuleList(QStringList &config)
+{
+    auto *form = new QFormLayout(this);
+    form->addRow(new QLabel(tr("模块加载顺序")));
+    for (const QString key : {QStringLiteral("module"), QStringLiteral("module_app")}) {
+        formField(form, fieldLabel(key), values(config, key).join(u'\n'), "apply", {}, {},
+                  [&config, key](const QString &value) {
+            setValues(config, key, value.split(u'\n', Qt::SkipEmptyParts));
+        });
+    }
+    auto *note = new QLabel(tr("展开左侧分类可查看单个模块的配置。模块按列表顺序加载。终端和 GTK 界面模块在 Qt 客户端中不加载。"));
+    note->setWordWrap(true);
+    form->addRow(note);
+}

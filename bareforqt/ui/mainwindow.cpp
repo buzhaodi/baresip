@@ -1,0 +1,135 @@
+#include "mainwindow.h"
+#include "callpage.h"
+#include "dialerpage.h"
+#include "settingspage.h"
+#include "widgets.h"
+
+#include <QtWidgets>
+
+MainWindow::MainWindow(const QString &path) : engine(path)
+{
+    setWindowTitle(tr("BareForQt"));
+    resize(1220, 760);
+    setMinimumSize(770, 580);
+
+    auto *root = new QWidget;
+    root->setObjectName("workspace");
+    setCentralWidget(root);
+    auto *layout = new QVBoxLayout(root);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *header = new QWidget;
+    header->setObjectName("header");
+    auto *bar = new QHBoxLayout(header);
+    bar->setContentsMargins(20, 11, 20, 11);
+    auto *brandIcon = title("B", "brandIcon");
+    brandIcon->setFixedSize(36, 36);
+    brandIcon->setAlignment(Qt::AlignCenter);
+    bar->addWidget(brandIcon);
+    bar->addWidget(title("BareForQt", "brand"));
+    bar->addStretch();
+    navigation = new QButtonGroup(this);
+    for (const auto &label : {tr("拨号"), tr("通话"), tr("设置")}) {
+        auto *tab = new QToolButton;
+        tab->setText(label);
+        tab->setCheckable(true);
+        navigation->addButton(tab, navigation->buttons().size());
+        bar->addWidget(tab);
+    }
+    bar->addStretch();
+    registration = title(tr("正在启动 SIP 引擎…"), "badge");
+    bar->addWidget(registration);
+    layout->addWidget(header);
+    pages = new QStackedWidget;
+    layout->addWidget(pages, 1);
+    dialer = new DialerPage;
+    callsPage = new CallPage;
+    pages->addWidget(dialer);
+    pages->addWidget(callsPage);
+    settings = new SettingsPage(path);
+    pages->addWidget(settings);
+    settings->load();
+    navigation->button(0)->setChecked(true);
+    connect(navigation, &QButtonGroup::idClicked, pages, &QStackedWidget::setCurrentIndex);
+    connect(settings, &SettingsPage::applyRequested, this, [this] {
+        if (noCalls) {
+            restartPending = true;
+            if (!engine.send(SipAction::Stop))
+                restart();
+        }
+    });
+    connect(&engine, &QThread::finished, this, [this] {
+        registration->setText(tr("SIP 引擎已停止"));
+        dialer->setCapabilities(false, false);
+        if (restartPending)
+            restart();
+    });
+    connect(&engine, &SipEngine::ready, this, [this](bool audio, bool video) {
+        settings->load();
+        dialer->setCapabilities(audio, video);
+        callsPage->setVideoAvailable(video);
+    });
+    connect(settings, &SettingsPage::accountsSaved, this, [this](const QString &contents) {
+        if (!engine.send(SipAction::UpdateAccounts, {}, contents))
+            settings->setAccountUpdate(tr("已保存账号。SIP 引擎未运行，请重启客户端以应用。"));
+    });
+    connect(&engine, &SipEngine::accountUpdate, settings, &SettingsPage::setAccountUpdate);
+    connect(&engine, &SipEngine::videoStatus, dialer, &DialerPage::setVideoStatus);
+    connect(&engine, &SipEngine::modulesLoaded, settings, &SettingsPage::setModules);
+    connect(&engine, &SipEngine::restartRejected, this, [this] { restartPending = false; });
+    connect(&engine, &SipEngine::snapshot, this, [this](const auto &accounts, const auto &calls) {
+        noCalls = calls.isEmpty();
+        dialer->setAccounts(accounts);
+        settings->setAccounts(accounts);
+        settings->setIdle(noCalls);
+        callsPage->setCalls(calls);
+    });
+    connect(&engine, &SipEngine::ended, this, [this](const SipCall &call) {
+        callsPage->forgetCall(call.id);
+        history.record(call);
+        dialer->setHistory(history.entries());
+    });
+    connect(dialer, &DialerPage::accountStatusChanged, this, [this](const QString &status, bool registered) {
+        registration->setText(status);
+        setConnected(registration, registered);
+    });
+    connect(dialer, &DialerPage::dialRequested, this, [this](const QString &account, const QString &address, bool video) {
+        if (engine.send(SipAction::Dial, account, address, video))
+            openCalls();
+    });
+    connect(callsPage, &CallPage::newCall, this, &MainWindow::openCalls);
+    connect(callsPage, &CallPage::actionRequested, this,
+            [this](SipAction action, const QString &id, const QString &value, bool flag) {
+        if (!engine.send(action, id, value, flag))
+            statusBar()->showMessage(tr("SIP 引擎不可用。"), 5000);
+    });
+    connect(&engine, &SipEngine::problem, this, [this](const QString &message) {
+        statusBar()->showMessage(message, 10000);
+    });
+
+    auto *frameTimer = new QTimer(this);
+    frameTimer->setInterval(33);
+    connect(frameTimer, &QTimer::timeout, this, [this] {
+        const auto stream = callsPage->videoStream();
+        if (pages->currentWidget() == callsPage && stream)
+            callsPage->showFrame(engine.frame(stream));
+    });
+    frameTimer->start();
+    dialer->setHistory(history.entries());
+    engine.start();
+}
+
+void MainWindow::restart()
+{
+    if (QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                QCoreApplication::arguments().mid(1))) {
+        QCoreApplication::quit();
+    } else {
+        statusBar()->showMessage(tr("无法重启 BareForQt。"), 10000);
+    }
+}
+
+void MainWindow::openCalls()
+{
+    navigation->button(1)->setChecked(true);
+    pages->setCurrentIndex(1);
+}
