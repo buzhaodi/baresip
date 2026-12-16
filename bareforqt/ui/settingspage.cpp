@@ -4,6 +4,7 @@
 #include "configform.h"
 #include "config/configdocument.h"
 #include "fields.h"
+#include "formfield.h"
 
 #include <QtWidgets>
 
@@ -32,7 +33,7 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     auto *media = add(root, tr("音视频"), {});
     add(media, tr("声音与麦克风"), "Audio");
     add(media, tr("摄像头与视频"), "Video");
-    auto *recording = add(root, tr("录制"), {});
+    add(root, tr("录制"), "Recording");
     auto *communication = add(root, tr("通话与网络"), {});
     add(communication, tr("通话设置"), "Core");
     add(communication, tr("SIP 与 DNS"), "Network & SIP");
@@ -46,21 +47,13 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     auto *networkModules = add(plugins, tr("网络与安全"), {});
     auto *miscModules = add(plugins, tr("应用与工具"), {});
     const QStringList videoNames = {"v4l2","avcapture","avcodec","avfilter","avformat","fakevideo",
-        "gst","sdl","selfview","swscale","vidbridge","vidinfo","av1","vp8","vp9","x11"};
+        "gst","sdl","selfview","snapshot","swscale","vidbridge","vidinfo","av1","vp8","vp9","x11"};
     const QStringList networkNames = {"ice","stun","turn","natpmp","pcp","netroam","srtp","dtls_srtp","gzrtp",
         "httpd","httpreq","mqtt","ctrl_tcp","ctrl_dbus","serreg"};
-    const QHash<QString, QString> recordingLabels = {
-        {"sndfile", tr("通话录音（sndfile）")},
-        {"aufile", tr("音频写入 WAV（aufile）")},
-        {"snapshot", tr("通话截图（snapshot）")},
-    };
     for (const auto &module : modules) {
         const QString name = QString::fromUtf8(module.name);
-        const auto recordingLabel = recordingLabels.constFind(name);
-        if (recordingLabel != recordingLabels.cend()) {
-            add(recording, recordingLabel.value(), name);
+        if (name == "sndfile")
             continue;
-        }
         auto *category = module.application ? miscModules : audioModules;
         if (videoNames.contains(name))
             category = videoModules;
@@ -105,17 +98,45 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
 void SettingsPage::load()
 {
     const bool loaded = store.load(config, accounts);
+    auto directory = ConfigDocument::values(config, "snd_path").value(0);
+    if (directory.size() >= 2 && directory.startsWith(u'"') && directory.endsWith(u'"'))
+        directory = directory.mid(1, directory.size() - 2);
+    if (directory.isEmpty())
+        directory = QDir(store.location()).filePath("recordings");
+    QSettings recording(QDir(store.location()).filePath("bareforqt-recording.ini"), QSettings::IniFormat);
+    const auto savedDirectory = recording.value("directory", directory).toString();
+    savedRecording = {QDir(store.location()).absoluteFilePath(savedDirectory.isEmpty() ? directory : savedDirectory),
+                      recording.value("automatic", false).toBool(), recording.value("stereo", false).toBool()};
+    draftRecording = savedRecording;
     selectedAccount = -1;
     status->setText(loaded ? QDir::toNativeSeparators(store.location()) : tr("无法读取配置文件。"));
     showSection();
 }
 
-QString SettingsPage::recordingDirectory() const
+QWidget *SettingsPage::recordingPage()
 {
-    auto path = ConfigDocument::values(config, "snd_path").value(0);
-    if (path.size() >= 2 && path.startsWith(u'"') && path.endsWith(u'"'))
-        path = path.mid(1, path.size() - 2);
-    return path;
+    auto *page = new QWidget;
+    auto *layout = new QFormLayout(page);
+    layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    formField(layout, tr("录制保存目录"), draftRecording.directory, "directory", {},
+              QDir(store.location()).filePath("recordings"), [this](const QString &value) {
+        draftRecording.directory = value.trimmed();
+    });
+
+    auto *automatic = new QCheckBox(tr("通话接通后自动开始录制"));
+    automatic->setChecked(draftRecording.automatic);
+    connect(automatic, &QCheckBox::toggled, page, [this](bool enabled) { draftRecording.automatic = enabled; });
+    layout->addRow(automatic);
+
+    auto *stereo = new QCheckBox(tr("左右声道分离（左声道本端，右声道对端）"));
+    stereo->setChecked(draftRecording.stereo);
+    connect(stereo, &QCheckBox::toggled, page, [this](bool enabled) { draftRecording.stereo = enabled; });
+    layout->addRow(stereo);
+
+    auto *hint = new QLabel(tr("视频通话保存为含双方声音的 MP4，语音通话保存为 WAV。关闭声道分离时，双方声音混合到一个声道。"));
+    hint->setWordWrap(true);
+    layout->addRow(hint);
+    return page;
 }
 
 void SettingsPage::setAccounts(const QVector<SipAccount> &live)
@@ -160,6 +181,8 @@ void SettingsPage::showSection()
     QWidget *page;
     if (key == "Accounts") {
         page = new AccountSettings(accounts, selectedAccount, sipAccounts, catalog, [this] { showSection(); });
+    } else if (key == "Recording") {
+        page = recordingPage();
     } else if (key == "Raw") {
         page = new AdvancedConfig(config);
     } else {
@@ -178,12 +201,31 @@ void SettingsPage::save()
     }
     applyPending |= result.configChanged;
     setIdle(idle);
+    const bool recordingChanged = !(draftRecording == savedRecording);
+    if (recordingChanged) {
+        QSettings recording(QDir(store.location()).filePath("bareforqt-recording.ini"), QSettings::IniFormat);
+        if (draftRecording.directory.isEmpty())
+            draftRecording.directory = QDir(store.location()).filePath("recordings");
+        if (QDir::isRelativePath(draftRecording.directory))
+            draftRecording.directory = QDir(store.location()).absoluteFilePath(draftRecording.directory);
+        recording.setValue("directory", draftRecording.directory);
+        recording.setValue("automatic", draftRecording.automatic);
+        recording.setValue("stereo", draftRecording.stereo);
+        recording.sync();
+        if (recording.status() != QSettings::NoError) {
+            status->setText(tr("无法保存录制设置。"));
+            return;
+        }
+        savedRecording = draftRecording;
+        showSection();
+    }
     if (result.accountsChanged) {
         showSection();
         status->setText(tr("账号已保存，正在应用…"));
         emit accountsSaved(accounts.join(u'\n'));
     } else {
-        status->setText(applyPending ? tr("已保存。重启客户端后生效。") : tr("没有需要保存的改动。"));
+        status->setText(recordingChanged ? tr("录制设置已保存，下次录制时生效。")
+                        : applyPending ? tr("已保存。重启客户端后生效。") : tr("没有需要保存的改动。"));
     }
 }
 

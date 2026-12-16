@@ -31,7 +31,7 @@ set(qt_sources
   ui/settingslabels.cpp
   ui/advancedconfig.cpp
   storage/callhistory.cpp
-  storage/videorecorder.cpp
+  storage/callrecorder.cpp
   ui/mainwindow.cpp
   ui/tray.cpp
   ui/dialerpage.cpp
@@ -73,5 +73,14 @@ if(TARGET avcodec OR TARGET avformat)
     target_include_directories(bareforqt PRIVATE ${FFMPEG_INCLUDE_DIRS})
     target_link_libraries(bareforqt PRIVATE ${FFMPEG_LIBRARIES})
     target_compile_definitions(bareforqt PRIVATE BAREFORQT_FFMPEG)
+  endif()
+endif()
+
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(BAREFORQT_SWRESAMPLE QUIET IMPORTED_TARGET libswresample libavutil)
+  if(TARGET PkgConfig::BAREFORQT_SWRESAMPLE)
+    target_link_libraries(bareforqt PRIVATE PkgConfig::BAREFORQT_SWRESAMPLE)
+    target_compile_definitions(bareforqt PRIVATE BAREFORQT_SWRESAMPLE)
   endif()
 endif()

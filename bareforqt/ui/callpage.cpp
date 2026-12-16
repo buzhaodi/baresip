@@ -177,10 +177,16 @@ void CallPage::showFrames(const VideoFrames &frames)
     picture->showFrames(frames);
 }
 
-void CallPage::setRecording(bool active, bool saving)
+void CallPage::setRecording(const QString &id, bool active, bool saving)
 {
-    recording = active;
-    savingVideo = saving;
+    if (active)
+        recordingCalls.insert(id);
+    else
+        recordingCalls.remove(id);
+    if (saving)
+        savingCalls.insert(id);
+    else
+        savingCalls.remove(id);
     refreshCall();
 }
 
@@ -190,10 +196,12 @@ void CallPage::refreshCall()
     const bool active = !call.id.isEmpty();
     const bool video = call.video != 0;
     picture->showStream(call.video);
-    recordButton->setVisible(video || recording || savingVideo);
-    recordButton->setEnabled(recording || (!savingVideo && video && call.established));
+    const bool recording = recordingCalls.contains(call.id);
+    const bool saving = savingCalls.contains(call.id);
+    recordButton->setVisible(call.established || recording || saving);
+    recordButton->setEnabled(recording || (!saving && call.established));
     recordButton->setText(recording ? tr("停止录制") :
-                          savingVideo ? tr("正在保存录像…") : tr("录制视频"));
+                          saving ? tr("正在保存录制…") : video ? tr("录制视频") : tr("录制音频"));
     callHeading->setText(!active ? tr("通话") : video ? tr("视频通话") : tr("语音通话"));
     avatar->setVisible(active && !video);
     const auto name = call.name.isEmpty() ? call.address : call.name;

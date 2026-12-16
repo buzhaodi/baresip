@@ -101,16 +101,14 @@ int previewFrame(struct vidfilt_enc_st *filter, struct vidframe *source, uint64_
 {
     auto *state = reinterpret_cast<PreviewState *>(filter);
     const auto now = tmr_jiffies();
-    // The small preview needs fewer frames than the remote display.
-    if (now - state->capturedAt < 80)
+    if (now - state->capturedAt < 33)
         return 0;
 
     auto image = convertFrame(source);
     if (!image.isNull()) {
-        auto thumbnail = image.scaled(320, 240, Qt::KeepAspectRatio, Qt::FastTransformation);
         state->capturedAt = now;
         QMutexLocker lock(&frameMutex);
-        localFrames.insert(state->stream, {std::move(thumbnail), now});
+        localFrames.insert(state->stream, {std::move(image), now});
     }
     return 0;
 }

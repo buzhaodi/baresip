@@ -50,6 +50,7 @@ SipCall describeCall(struct call *call)
     result.id = fromSip(call_id(call));
     result.audio = reinterpret_cast<quintptr>(call_audio(call));
     result.address = publicUri(fromSip(call_peeruri(call)));
+    result.localAddress = publicUri(fromSip(call_localuri(call)));
     result.name = fromSip(call_peername(call));
     switch (call_state(call)) {
     case CALL_STATE_INCOMING: result.status = QObject::tr("来电"); break;
@@ -73,10 +74,10 @@ SipCall describeCall(struct call *call)
         const auto *codec = video_codec(video, false);
         if (!codec)
             codec = video_codec(video, true);
-        if (codec) {
+        if (codec || call_has_video(call))
             result.video = reinterpret_cast<quintptr>(video);
+        if (codec)
             result.videoCodec = fromSip(codec->name);
-        }
     }
     return result;
 }

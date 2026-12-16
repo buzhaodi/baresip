@@ -12,7 +12,7 @@ QByteArray runtimeConfig(const QByteArray &original)
     bool accountLoader = false;
     QSet<QByteArray> configuredTones;
     const QRegularExpression setting(R"(^(module_path|module_app|module_tmp|module)\s+(\S+))");
-    const QStringList competing = {"gtk", "stdio", "cons", "wincons", "evdev"};
+    const QStringList competing = {"gtk", "stdio", "cons", "wincons", "evdev", "sndfile"};
     const QRegularExpression tone(R"(^(ring_aufile|hangup_aufile)\s+\S)");
     for (const QByteArray &line : original.split('\n')) {
         const auto text = QString::fromUtf8(line).trimmed();

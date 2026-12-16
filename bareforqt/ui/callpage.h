@@ -1,6 +1,7 @@
 #pragma once
 #include "sip/types.h"
 #include <QWidget>
+#include <QSet>
 
 struct VideoFrames;
 class CallControls;
@@ -21,7 +22,7 @@ public:
     void forgetCall(const QString &id);
     quintptr videoStream() const;
     void showFrames(const VideoFrames &frames);
-    void setRecording(bool active, bool saving);
+    void setRecording(const QString &id, bool active, bool saving);
     SipCall activeCall() const;
 
 signals:
@@ -44,5 +45,6 @@ private:
     QString selected;
     QStringList lastOutputs;
     QHash<QString, QString> outputChoices;
-    bool videoAvailable = false, recording = false, savingVideo = false;
+    QSet<QString> recordingCalls, savingCalls;
+    bool videoAvailable = false;
 };

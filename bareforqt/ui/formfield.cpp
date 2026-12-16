@@ -43,7 +43,7 @@ void formField(QFormLayout *form, const QString &label, const QString &value,
             layout->addWidget(browse);
             const bool directory = type == "directory";
             QObject::connect(browse, &QPushButton::clicked, edit, [edit, update, directory] {
-                const QString title = directory ? QObject::tr("选择录音目录")
+                const QString title = directory ? QObject::tr("选择录制目录")
                                                 : QObject::tr("选择文件或填写路径");
                 QFileDialog dialog(edit, title, edit->text());
                 dialog.setFileMode(directory ? QFileDialog::Directory : QFileDialog::AnyFile);
@@ -148,8 +148,6 @@ void configField(QFormLayout *form, const QString &key, const QString &value,
         optionField(form, label, value, catalog.microphones, update);
     else if (key == "audio_player" || key == "audio_alert")
         optionField(form, label, value, catalog.speakers, update);
-    else if (key == "snd_path")
-        formField(form, label, value, "directory", choices, hint, std::move(update));
     else if (key == "video_source")
         optionField(form, label, value, catalog.cameras, update);
     else if (key == "video_size")

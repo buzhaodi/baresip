@@ -153,7 +153,7 @@ void ConfigForm::showModuleList(QStringList &config)
             setValues(config, key, value.split(u'\n', Qt::SkipEmptyParts));
         });
     }
-    auto *note = new QLabel(tr("展开左侧分类可查看单个模块的配置。模块按列表顺序加载。终端和 GTK 界面模块在 Qt 客户端中不加载。"));
+    auto *note = new QLabel(tr("展开左侧分类可查看单个模块的配置。模块按列表顺序加载。Qt 客户端会跳过终端界面、GTK 和旧录音模块 sndfile。"));
     note->setWordWrap(true);
     form->addRow(note);
 }

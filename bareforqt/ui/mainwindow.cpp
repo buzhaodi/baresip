@@ -5,6 +5,20 @@
 #include "widgets.h"
 
 #include <QtWidgets>
+#include <QUuid>
+#include <QRegularExpression>
+
+namespace {
+QString recordingParty(QString uri)
+{
+    static const QRegularExpression scheme(R"(^sips?:)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression unsafe(R"([^\p{L}\p{N}_.+\-]+)");
+    uri.remove(scheme);
+    uri = uri.section(u'@', 0, 0).section(u';', 0, 0).section(u':', 0, 0);
+    uri.replace(unsafe, "_");
+    return uri.left(28);
+}
+}
 
 MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { quit(); })
 {
@@ -90,10 +104,17 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
         settings->setIdle(noCalls);
         callsPage->setCalls(calls);
         updateIncomingDialogs(calls);
+        for (const auto &call : calls) {
+            if (call.established && !establishedCalls.contains(call.id)) {
+                establishedCalls.insert(call.id);
+                if (!exiting && settings->recordingOptions().automatic && !recorders.contains(call.id))
+                    startRecording(call, true);
+            }
+        }
     });
     connect(&engine, &SipEngine::ended, this, [this](const SipCall &call) {
-        if (recorder.callId() == call.id)
-            stopRecording();
+        stopRecording(call.id);
+        establishedCalls.remove(call.id);
         callsPage->forgetCall(call.id);
         history.record(call);
         dialer->setHistory(history.entries());
@@ -108,13 +129,7 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
     });
     connect(callsPage, &CallPage::newCall, this, &MainWindow::openCalls);
     connect(callsPage, &CallPage::recordingRequested, this, &MainWindow::toggleRecording);
-    connect(&recorder, &VideoRecorder::finished, this, [this](const QString &message) {
-        callsPage->setRecording(false, false);
-        statusBar()->showMessage(message, 20000);
-        if (exiting)
-            QCoreApplication::quit();
-    });
-    connect(&engine, &QThread::finished, this, [this] { stopRecording(); });
+    connect(&engine, &QThread::finished, this, [this] { stopRecordings(); });
     connect(callsPage, &CallPage::actionRequested, this,
             [this](SipAction action, const QString &id, const QString &value, bool flag) {
         if (!engine.send(action, id, value, flag))
@@ -126,12 +141,15 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
 
     auto *frameTimer = new QTimer(this);
     frameTimer->setInterval(33);
+    frameTimer->setTimerType(Qt::PreciseTimer);
     connect(frameTimer, &QTimer::timeout, this, [this] {
         const auto stream = callsPage->videoStream();
         if (pages->currentWidget() == callsPage && stream)
             callsPage->showFrames(engine.framesFor(stream));
-        if (recorder.videoStream())
-            recorder.sample(engine.framesFor(recorder.videoStream()));
+        for (auto *recorder : recorders.values()) {
+            if (recorder->videoStream())
+                recorder->sample(engine.framesFor(recorder->videoStream()));
+        }
     });
     frameTimer->start();
     dialer->setHistory(history.entries());
@@ -140,47 +158,83 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
 
 void MainWindow::toggleRecording(const SipCall &call)
 {
-    if (recorder.videoStream()) {
-        stopRecording();
+    if (recorders.contains(call.id))
+        stopRecording(call.id);
+    else
+        startRecording(call, false);
+}
+
+void MainWindow::startRecording(const SipCall &call, bool automatic)
+{
+    if (!call.established || !call.audio || recorders.contains(call.id))
+        return;
+    const auto options = settings->recordingOptions();
+    const QDir directory(options.directory);
+    if (!directory.exists() && !QDir().mkpath(directory.absolutePath())) {
+        statusBar()->showMessage(tr("无法创建录制目录：%1").arg(directory.absolutePath()), 10000);
         return;
     }
-    if (recorder.busy() || !call.established || !call.video)
-        return;
-    QString directory = settings->recordingDirectory();
-    if (directory.isEmpty() || !QDir(directory).exists())
-        directory = QDir::homePath();
-    const auto name = tr("视频通话-%1.mp4").arg(QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss"));
-    QString path = QFileDialog::getSaveFileName(this, tr("保存视频通话"),
-        QDir(directory).filePath(name), tr("MP4 视频 (*.mp4)"));
-    if (path.isEmpty())
-        return;
-    if (!path.endsWith(".mp4", Qt::CaseInsensitive))
-        path += ".mp4";
-    const auto current = callsPage->activeCall();
-    if (current.id != call.id || !current.established || !current.video) {
-        statusBar()->showMessage(tr("视频通话已结束，无法开始录像。"), 8000);
-        return;
+    const QString extension = call.video ? ".mp4" : ".wav";
+    const auto time = QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss-zzz");
+    const auto suffix = QUuid::createUuid().toString(QUuid::Id128).left(6);
+    const auto local = recordingParty(call.localAddress);
+    const auto remote = recordingParty(call.address);
+    const auto caller = call.outgoing ? local : remote;
+    const auto callee = call.outgoing ? remote : local;
+    const auto name = tr("主叫-%1_被叫-%2_%3-%4%5")
+        .arg(caller.isEmpty() ? tr("未知") : caller, callee.isEmpty() ? tr("未知") : callee,
+             time, suffix, extension);
+    QString path = directory.absoluteFilePath(name);
+    SipCall current = call;
+    if (!automatic) {
+        path = QFileDialog::getSaveFileName(this, tr("保存通话录制"), path,
+            call.video ? tr("MP4 视频 (*.mp4)") : tr("WAV 音频 (*.wav)"));
+        if (path.isEmpty())
+            return;
+        if (!path.endsWith(extension, Qt::CaseInsensitive))
+            path += extension;
+        current = callsPage->activeCall();
+        if (current.id != call.id || !current.established || bool(current.video) != bool(call.video)
+            || recorders.contains(call.id)) {
+            statusBar()->showMessage(tr("通话状态已变化，请重新选择录制。"), 8000);
+            return;
+        }
     }
-    const auto frames = engine.framesFor(current.video);
-    if (frames.remote.isNull() && frames.local.isNull()) {
-        statusBar()->showMessage(tr("正在等待视频画面，请稍后重试录制。"), 8000);
-        return;
-    }
-    const auto error = recorder.start(current.id, current.video, current.audio, path);
+    auto *recorder = new CallRecorder(this);
+    const auto error = recorder->start(current.video, current.audio, path, options.stereo);
     if (!error.isEmpty()) {
+        recorder->deleteLater();
         statusBar()->showMessage(error, 10000);
         return;
     }
-    callsPage->setRecording(true, false);
-    recorder.sample(frames);
+    const QString id = current.id;
+    recorders.insert(id, recorder);
+    connect(recorder, &CallRecorder::finished, this, [this, id, recorder](const QString &message) {
+        recorders.remove(id);
+        recorder->deleteLater();
+        callsPage->setRecording(id, false, false);
+        statusBar()->showMessage(message, 20000);
+        if (exiting && recorders.isEmpty())
+            QCoreApplication::quit();
+    });
+    callsPage->setRecording(id, true, false);
+    if (current.video)
+        recorder->sample(engine.framesFor(current.video));
 }
 
-void MainWindow::stopRecording()
+void MainWindow::stopRecording(const QString &id)
 {
-    if (!recorder.videoStream())
+    auto *recorder = recorders.value(id);
+    if (!recorder || !recorder->active())
         return;
-    callsPage->setRecording(false, true);
-    recorder.stop();
+    callsPage->setRecording(id, false, true);
+    recorder->stop();
+}
+
+void MainWindow::stopRecordings()
+{
+    for (const auto &id : recorders.keys())
+        stopRecording(id);
 }
 
 void MainWindow::updateIncomingDialogs(const QVector<SipCall> &calls)
@@ -274,7 +328,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         event->ignore();
         return;
     }
-    if (recorder.busy()) {
+    if (!recorders.isEmpty()) {
         event->ignore();
         quit();
         return;
@@ -285,8 +339,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
 void MainWindow::quit()
 {
     exiting = true;
-    if (recorder.busy()) {
-        stopRecording();
+    if (!recorders.isEmpty()) {
+        stopRecordings();
         return;
     }
     QCoreApplication::quit();
