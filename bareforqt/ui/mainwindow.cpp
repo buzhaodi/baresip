@@ -98,12 +98,17 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
     connect(&engine, &SipEngine::modulesLoaded, settings, &SettingsPage::setModules);
     connect(&engine, &SipEngine::restartRejected, this, [this] { restartPending = false; });
     connect(&engine, &SipEngine::snapshot, this, [this](const auto &accounts, const auto &calls) {
+        const bool lastCallEnded = !noCalls && calls.isEmpty();
         noCalls = calls.isEmpty();
         dialer->setAccounts(accounts);
         settings->setAccounts(accounts);
         settings->setIdle(noCalls);
         callsPage->setCalls(calls);
         updateIncomingDialogs(calls);
+        if (lastCallEnded && pages->currentWidget() == callsPage) {
+            navigation->button(pages->indexOf(dialer))->setChecked(true);
+            pages->setCurrentWidget(dialer);
+        }
         for (const auto &call : calls) {
             if (call.established && !establishedCalls.contains(call.id)) {
                 establishedCalls.insert(call.id);
