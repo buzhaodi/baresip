@@ -226,15 +226,32 @@ bool CallRecorder::encodeFrame(const VideoFrames &frames)
     {
         QPainter painter(&canvas);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        paintFrame(painter, frames.remote.isNull() ? frames.local : frames.remote, canvas.rect());
-        if (!frames.remote.isNull() && !frames.local.isNull()) {
-            const QSize size = frames.local.size().scaled(videoSize.width() / 4, videoSize.height() / 3,
-                                                         Qt::KeepAspectRatio);
-            const int margin = qMax(4, videoSize.width() / 64);
-            const QRect inset(QPoint(videoSize.width() - size.width() - margin,
-                                     videoSize.height() - size.height() - margin), size);
-            paintFrame(painter, frames.local, inset);
-        }
+        const int panelWidth = videoSize.width() / 2;
+        const QRect remoteArea(0, 0, panelWidth, videoSize.height());
+        const QRect localArea(panelWidth, 0, panelWidth, videoSize.height());
+        QFont labelFont = painter.font();
+        labelFont.setPixelSize(qBound(12, panelWidth / 24, 32));
+        painter.setFont(labelFont);
+        const int margin = qMax(4, panelWidth / 48);
+        const auto drawPanel = [&](const QRect &area, const QImage &image,
+                                   const QString &label, const QString &emptyText) {
+            if (image.isNull()) {
+                painter.fillRect(area, QColor("#171d27"));
+                painter.setPen(Qt::white);
+                painter.drawText(area, Qt::AlignCenter, emptyText);
+            } else {
+                paintFrame(painter, image, area);
+            }
+            const auto metrics = painter.fontMetrics();
+            const QRect badge(area.topLeft() + QPoint(margin, margin),
+                              QSize(metrics.horizontalAdvance(label) + margin * 2,
+                                    metrics.height() + margin));
+            painter.fillRect(badge, QColor(0, 0, 0, 180));
+            painter.setPen(Qt::white);
+            painter.drawText(badge, Qt::AlignCenter, label);
+        };
+        drawPanel(remoteArea, frames.remote, tr("对端"), tr("暂无对端画面"));
+        drawPanel(localArea, frames.local, tr("本地"), tr("暂无本地摄像头画面"));
     }
     QByteArray jpeg;
     QBuffer buffer(&jpeg);
@@ -254,10 +271,11 @@ void CallRecorder::sample(const VideoFrames &frames)
     if (videoSize.isEmpty()) {
         if (main.isNull() || (frames.remote.isNull() && target < framesPerSecond / 2))
             return;
-        auto size = main.size();
-        if (size.width() > maxVideoSize.width() || size.height() > maxVideoSize.height())
-            size.scale(maxVideoSize, Qt::KeepAspectRatio);
-        videoSize = QSize(qMax(2, size.width() & ~1), qMax(2, size.height() & ~1));
+        auto panel = main.size();
+        const QSize maxPanel(maxVideoSize.width() / 2, maxVideoSize.height());
+        if (panel.width() > maxPanel.width() || panel.height() > maxPanel.height())
+            panel.scale(maxPanel, Qt::KeepAspectRatio);
+        videoSize = QSize(qMax(2, panel.width()) * 2, qMax(2, panel.height() & ~1));
     }
     if (!latestFrame.isEmpty() && !writeVideoFrames(target)) {
         stop();
@@ -299,7 +317,7 @@ void CallRecorder::stop()
     const bool video = stream != 0;
     stream = 0;
     if (video && latestFrame.isEmpty()) {
-        videoSize = QSize(640, 360);
+        videoSize = QSize(1280, 360);
         encodeFrame({});
     }
     const bool videoOk = !video || (!latestFrame.isEmpty() &&
