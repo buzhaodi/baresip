@@ -30,8 +30,8 @@ private:
     void publishAccountStatus();
     void refreshHistory();
     void refreshHistoryActions();
-    void redial();
-    void playRecording();
+    void redial(const QString &address);
+    void playRecording(const QStringList &files, QPushButton *playButton);
     void openRecording(const QString &path);
     QVariantMap selectedEntry() const;
     QString accountText(const SipAccount &account) const;
@@ -42,7 +42,8 @@ private:
     QListWidget *recent;
     QLineEdit *historySearch;
     QComboBox *historyFilter;
-    QPushButton *redialButton, *playButton, *removeButton;
+    QList<QPushButton *> redialButtons;
+    QPushButton *removeButton;
     QVariantList history;
     QPushButton *audioDial, *videoDial;
     QString videoStatus;

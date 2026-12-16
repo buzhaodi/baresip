@@ -35,6 +35,7 @@ set(qt_sources
   ui/mainwindow.cpp
   ui/tray.cpp
   ui/dialerpage.cpp
+  ui/recordingplayer.cpp
   ui/callpage.cpp
   ui/callcontrols.cpp
   ui/videoview.cpp

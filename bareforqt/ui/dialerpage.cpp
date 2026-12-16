@@ -1,8 +1,9 @@
 #include "dialerpage.h"
 #include "widgets.h"
+#include "recordingplayer.h"
 
 #include <QtWidgets>
-#include <QDesktopServices>
+#include <QPainterPath>
 
 namespace {
 QString historyStatus(CallOutcome outcome)
@@ -14,6 +15,73 @@ QString historyStatus(CallOutcome outcome)
     case CallOutcome::OutgoingFailed: return QObject::tr("呼出失败");
     default: return {};
     }
+}
+
+class HistoryText : public QLabel {
+public:
+    explicit HistoryText(const QString &text) : QLabel(text), fullText(text)
+    {
+        setTextFormat(Qt::PlainText);
+        setToolTip(text);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        setText(fontMetrics().elidedText(fullText, Qt::ElideRight, contentsRect().width()));
+    }
+
+private:
+    QString fullText;
+};
+
+QPixmap historyIcon(CallOutcome outcome, bool outgoing, qreal pixelRatio)
+{
+    QPixmap icon(QSize(32, 32) * pixelRatio);
+    icon.setDevicePixelRatio(pixelRatio);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QColor foreground("#19428e");
+    QColor background("#e3eeff");
+    if (outcome == CallOutcome::Answered) {
+        foreground = QColor("#00693a");
+        background = QColor("#d6f8e5");
+    } else if (outcome != CallOutcome::Unknown) {
+        foreground = QColor("#a62a43");
+        background = QColor("#fce7eb");
+    }
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(background);
+    painter.drawEllipse(QRectF(0, 0, 32, 32));
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(foreground, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    QPainterPath handset;
+    handset.moveTo(9, 7);
+    handset.lineTo(13, 7);
+    handset.lineTo(14.5, 12);
+    handset.lineTo(12, 14);
+    handset.quadTo(14, 18, 18, 20);
+    handset.lineTo(20, 17.5);
+    handset.lineTo(25, 19);
+    handset.lineTo(25, 23);
+    handset.quadTo(25, 25, 22, 25);
+    handset.quadTo(8, 22, 7, 10);
+    handset.quadTo(7, 7, 9, 7);
+    painter.drawPath(handset);
+    if (outcome == CallOutcome::Rejected || outcome == CallOutcome::OutgoingFailed) {
+        painter.drawLine(20, 8, 25, 13);
+        painter.drawLine(25, 8, 20, 13);
+    } else if (outgoing) {
+        painter.drawLine(19, 13, 25, 7);
+        painter.drawPolyline(QPolygonF{{20, 7}, {25, 7}, {25, 12}});
+    } else {
+        painter.drawLine(25, 7, 19, 13);
+        painter.drawPolyline(QPolygonF{{19, 8}, {19, 13}, {24, 13}});
+    }
+    return icon;
 }
 
 bool isVideoRecording(const QFileInfo &file)
@@ -96,8 +164,6 @@ DialerPage::DialerPage()
     recent->setWordWrap(true);
     historyPanel->addWidget(recent, 1);
     auto *bottom = new QHBoxLayout;
-    redialButton = button(tr("回拨"), bottom);
-    playButton = button(tr("播放"), bottom);
     bottom->addStretch();
     removeButton = button(tr("删除记录"), bottom);
     historyPanel->addLayout(bottom);
@@ -105,9 +171,9 @@ DialerPage::DialerPage()
     connect(historySearch, &QLineEdit::textChanged, this, &DialerPage::refreshHistory);
     connect(historyFilter, &QComboBox::currentIndexChanged, this, &DialerPage::refreshHistory);
     connect(recent, &QListWidget::currentItemChanged, this, &DialerPage::refreshHistoryActions);
-    connect(redialButton, &QPushButton::clicked, this, &DialerPage::redial);
-    connect(recent, &QListWidget::itemDoubleClicked, this, &DialerPage::redial);
-    connect(playButton, &QPushButton::clicked, this, &DialerPage::playRecording);
+    connect(recent, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
+        redial(item->data(Qt::UserRole).toMap().value("address").toString());
+    });
     connect(removeButton, &QPushButton::clicked, this, [this] {
         const auto id = selectedEntry().value("id").toString();
         if (!id.isEmpty())
@@ -185,6 +251,7 @@ void DialerPage::refreshHistory()
     const auto query = historySearch->text().trimmed();
     const auto filter = historyFilter->currentData();
     const QSignalBlocker block(recent);
+    redialButtons.clear();
     recent->clear();
     for (const auto &value : history) {
         const auto entry = value.toMap();
@@ -196,8 +263,10 @@ void DialerPage::refreshHistory()
                 && !address.contains(query, Qt::CaseInsensitive)))
             continue;
 
-        const auto direction = entry.value("outgoing").toBool() ? tr("呼出") : tr("呼入");
-        auto status = historyStatus(static_cast<CallOutcome>(outcome.toInt()));
+        const bool outgoing = entry.value("outgoing").toBool();
+        const auto direction = outgoing ? tr("呼出") : tr("呼入");
+        const auto callOutcome = static_cast<CallOutcome>(outcome.toInt());
+        auto status = historyStatus(callOutcome);
         if (status.isEmpty())
             status = entry.value("status", tr("状态未知")).toString();
         const auto date = entry.value("date").toDateTime().toString("yyyy-MM-dd HH:mm");
@@ -209,12 +278,43 @@ void DialerPage::refreshHistory()
             : QStringLiteral("—");
         const auto party = name.isEmpty() || name == address ? address
             : tr("%1  ·  %2").arg(name, address);
-        auto *item = new QListWidgetItem(tr("%1\n%2  ·  %3  ·  %4\n%5")
-            .arg(party, direction, status, duration, date), recent);
         const auto files = entry.value("recordings").toStringList();
-        if (!files.isEmpty())
-            item->setText(item->text() + tr("  ·  %1 个录制文件").arg(files.size()));
+        const auto details = tr("%1  ·  %2  ·  %3").arg(direction, status, duration);
+        auto *item = new QListWidgetItem(recent);
         item->setData(Qt::UserRole, entry);
+        item->setData(Qt::AccessibleTextRole, tr("%1，%2，%3").arg(party, details, date));
+
+        auto *row = new QWidget;
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(8, 4, 8, 4);
+        auto *icon = new QLabel;
+        icon->setPixmap(historyIcon(callOutcome, outgoing, devicePixelRatioF()));
+        icon->setAttribute(Qt::WA_TransparentForMouseEvents);
+        rowLayout->addWidget(icon);
+
+        auto *labels = new QVBoxLayout;
+        labels->setSpacing(2);
+        for (const auto &text : {party, details, date})
+            labels->addWidget(new HistoryText(text));
+        rowLayout->addLayout(labels, 1);
+
+        auto *redialButton = button(tr("回拨"), rowLayout);
+        redialButton->setProperty("historyAction", true);
+        redialButton->setAccessibleName(tr("回拨 %1").arg(party));
+        redialButton->setEnabled(!address.isEmpty());
+        if (!address.isEmpty())
+            redialButtons.append(redialButton);
+        connect(redialButton, &QPushButton::clicked, this, [this, address] { redial(address); });
+        if (!files.isEmpty()) {
+            auto *playButton = button(files.size() == 1 ? recordingLabel(files.first()) : tr("播放录制"), rowLayout);
+            playButton->setProperty("historyAction", true);
+            playButton->setAccessibleName(tr("%1 · %2").arg(playButton->text(), party));
+            connect(playButton, &QPushButton::clicked, this, [this, files, playButton] {
+                playRecording(files, playButton);
+            });
+        }
+        item->setSizeHint(QSize(0, row->sizeHint().height()));
+        recent->setItemWidget(item, row);
         if (entry.value("id").toString() == selectedId)
             recent->setCurrentItem(item);
     }
@@ -234,26 +334,22 @@ QVariantMap DialerPage::selectedEntry() const
 
 void DialerPage::refreshHistoryActions()
 {
-    const auto entry = selectedEntry();
-    const auto files = entry.value("recordings").toStringList();
-    redialButton->setEnabled(audioAvailable && !accounts->currentData().toString().isEmpty()
-                            && !entry.value("address").toString().isEmpty());
-    removeButton->setEnabled(!entry.value("id").toString().isEmpty());
-    playButton->setEnabled(!files.isEmpty());
-    playButton->setText(files.size() == 1 ? recordingLabel(files.first()) : tr("播放"));
+    const bool canDial = audioAvailable && !accounts->currentData().toString().isEmpty();
+    for (auto *button : redialButtons)
+        button->setEnabled(canDial);
+    removeButton->setEnabled(!selectedEntry().value("id").toString().isEmpty());
 }
 
-void DialerPage::redial()
+void DialerPage::redial(const QString &address)
 {
-    if (!redialButton->isEnabled())
+    if (address.isEmpty() || !audioAvailable || accounts->currentData().toString().isEmpty())
         return;
-    target->setText(selectedEntry().value("address").toString());
+    target->setText(address);
     dial(false);
 }
 
-void DialerPage::playRecording()
+void DialerPage::playRecording(const QStringList &files, QPushButton *playButton)
 {
-    const auto files = selectedEntry().value("recordings").toStringList();
     if (files.size() == 1) {
         openRecording(files.first());
     } else if (!files.isEmpty()) {
@@ -273,18 +369,7 @@ void DialerPage::openRecording(const QString &path)
         QMessageBox::warning(this, tr("无法播放"), tr("录制文件不存在或无法读取：%1").arg(path));
         return;
     }
-    const auto player = QStandardPaths::findExecutable("ffplay");
-    if (!player.isEmpty()) {
-        QStringList arguments{"-autoexit", "-window_title", file.fileName()};
-        // The recorder writes H.264. Some hardware decoders reject its frame sizes.
-        if (isVideoRecording(file))
-            arguments << "-vcodec" << "h264";
-        arguments << "-i" << file.absoluteFilePath();
-        if (QProcess::startDetached(player, arguments))
-            return;
-    }
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(file.absoluteFilePath())))
-        QMessageBox::warning(this, tr("无法播放"), tr("无法启动媒体播放器。"));
+    showRecordingPlayer(this, file.absoluteFilePath(), isVideoRecording(file));
 }
 
 void DialerPage::setVideoStatus(const QString &message)

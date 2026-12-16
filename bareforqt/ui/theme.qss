@@ -25,6 +25,7 @@ QPushButton[primary="true"], QToolButton:checked { background: #0753ed; color: w
 QPushButton[danger="true"] { background: #c6283a; color: white; border-color: #c6283a; }
 QPushButton:disabled { color: #637595; background: #e7eef8; border-color: #ccd9ea; }
 QPushButton[keypad="true"] { font-size: 22px; font-weight: 700; min-height: 35px; }
+QPushButton[historyAction="true"] { padding: 4px 7px; }
 QListWidget::item { padding: 9px; margin: 2px; border-radius: 6px; }
 QListWidget::item:selected { background: #d8e8ff; color: #1243a4; }
 
