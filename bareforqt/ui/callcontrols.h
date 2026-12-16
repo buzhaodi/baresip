@@ -1,8 +1,10 @@
 #pragma once
 #include "sip/types.h"
 #include <QWidget>
+#include <QPointer>
 
 class QPushButton;
+class QLabel;
 
 class CallControls : public QWidget {
     Q_OBJECT
@@ -18,5 +20,8 @@ private:
     void showKeypad();
     void transferCall();
     SipCall call;
+    QPointer<QLabel> keypadReceived;
+    QString keypadCallId;
+    bool digitInProgress = false;
     QPushButton *accept, *acceptVideo, *mute, *hold, *keypad, *transfer, *hangup;
 };

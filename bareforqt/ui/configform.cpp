@@ -81,7 +81,9 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
         QStringList current = values(config, key);
         const bool multiple = qstrcmp(field.kind, "apply") == 0;
         const QString first = multiple ? current.join(u'\n') : current.value(0);
-        configField(form, key, first, field.kind, field.choices, field.example, catalog,
+        const QString hint = (key == "ring_aufile" || key == "hangup_aufile")
+            ? tr("内置提示音") : QString::fromUtf8(field.example);
+        configField(form, key, first, field.kind, field.choices, hint, catalog,
                   [&config, key, current, multiple](const QString &value) mutable {
             if (multiple) {
                 current = value.split(u'\n', Qt::SkipEmptyParts);
@@ -97,12 +99,18 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
         ++count;
     };
 
-    const QStringList primary = group == "Audio" ? QStringList{"audio_source", "audio_player", "audio_alert"}
+    const QStringList primary = group == "Audio" ? QStringList{"audio_source", "audio_player", "audio_alert", "ring_aufile", "hangup_aufile"}
                              : group == "Video" ? QStringList{"video_source", "video_size", "video_fps"}
                                                 : QStringList{};
+    if (group == "Audio") {
+        auto *help = new QLabel(tr("铃声文件留空时使用内置提示音，填 none 可关闭对应声音。"));
+        help->setWordWrap(true);
+        form->addRow(help);
+    }
     for (const auto &key : primary) {
         for (const auto &field : fields)
-            if (key == field.key && !qstrcmp(field.group, "Audio & Video"))
+            if (key == field.key && (!qstrcmp(field.group, "Audio & Video")
+                || (group == "Audio" && !qstrcmp(field.group, "menu"))))
                 addField(field);
     }
     for (const auto &field : fields) {

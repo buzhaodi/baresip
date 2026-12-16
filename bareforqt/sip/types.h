@@ -7,8 +7,14 @@ struct SipAccount {
     QString status;
 };
 
+inline bool isDtmfDigit(char digit)
+{
+    return (digit >= '0' && digit <= '9') || digit == '*' || digit == '#'
+        || (digit >= 'A' && digit <= 'D');
+}
+
 struct SipCall {
-    QString id, address, name, status, codec, videoCodec;
+    QString id, address, name, status, codec, videoCodec, receivedDigits;
     quintptr video = 0;
     unsigned seconds = 0;
     bool incoming = false, established = false, outgoing = false;

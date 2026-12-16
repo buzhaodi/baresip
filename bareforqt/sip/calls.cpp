@@ -124,6 +124,8 @@ void SipEngine::execute(const Request &request)
                                    SDP_SENDRECV, sendVideo ? SDP_SENDRECV : SDP_RECVONLY);
         mem_deref(target);
     } else if (!call) {
+        if (request.action == SipAction::Digit && request.value.isEmpty())
+            return;
         emit problem(tr("此通话已结束。"));
         return;
     } else {
@@ -150,10 +152,16 @@ void SipEngine::execute(const Request &request)
             error = call_hold(call, request.flag);
             break;
         case SipAction::Digit:
-            if (request.value.size() == 1)
+            if (request.value.isEmpty()) {
+                if (sendingDigits.remove(callId))
+                    error = call_send_digit(call, KEYCODE_REL);
+            } else if (request.value.size() == 1 && isDtmfDigit(request.value.at(0))
+                       && call_state(call) == CALL_STATE_ESTABLISHED && !call_is_onhold(call)
+                       && !sendingDigits.contains(callId)) {
                 error = call_send_digit(call, request.value.at(0));
-            else
-                error = call_send_digit(call, KEYCODE_REL);
+                if (!error)
+                    sendingDigits.insert(callId);
+            }
             break;
         case SipAction::Transfer: {
             char *target = nullptr;
@@ -208,6 +216,10 @@ void SipEngine::publish()
                 call.status = tr("正在建立通话");
             }
             call.muted = muted.value(call.id);
+            {
+                QMutexLocker lock(&receivedDigitsMutex);
+                call.receivedDigits = receivedDigits.value(call.id);
+            }
             const auto levels = AudioGain::levels(call_audio(static_cast<struct call *>(entry->data)));
             call.micGain = levels.microphone;
             call.speakerGain = levels.speaker;
@@ -215,6 +227,7 @@ void SipEngine::publish()
             calls.append(call);
         }
     }
+    updateRinging(calls);
     emit snapshot(accounts, calls);
 }
 
@@ -227,9 +240,62 @@ void SipEngine::closeCall(struct call *call)
         return;
     closedCall = id;
     muted.remove(id);
+    {
+        QMutexLocker lock(&receivedDigitsMutex);
+        receivedDigits.remove(id);
+    }
+    sendingDigits.remove(id);
+    playHangup = handlesCallTones;
     answeredIncoming.remove(id);
     auto entry = describeCall(call);
     entry.status = entry.seconds || call_scode(call) < 300 ? tr("已结束")
                                                           : tr("失败（%1）").arg(call_scode(call));
     emit ended(entry);
+}
+
+void SipEngine::playCallTone(struct play **playback, const char *key, bool ring)
+{
+    struct pl file = PL_INIT;
+    if (conf_get(conf_cur(), key, &file) || !pl_strcmp(&file, "none"))
+        return;
+    const QByteArray filename(file.p, file.l);
+    const auto &audio = conf_config()->audio;
+    const bool useAlert = ring && *audio.alert_mod;
+    const char *module = useAlert ? audio.alert_mod : audio.play_mod;
+    const char *device = useAlert ? audio.alert_dev : audio.play_dev;
+    int error = play_file(playback, baresip_player(), filename.constData(), ring ? -1 : 1,
+                          module, device);
+    if (useAlert && (error || !*playback))
+        error = play_file(playback, baresip_player(), filename.constData(), -1,
+                          audio.play_mod, audio.play_dev);
+    if (error || !*playback)
+        emit problem(ring ? tr("无法播放来电铃声，请检查提示音设备和铃声文件。")
+                          : tr("无法播放挂机提示音，请检查输出设备和提示音文件。"));
+}
+
+void SipEngine::updateRinging(const QVector<SipCall> &calls)
+{
+    if (!handlesCallTones)
+        return;
+    bool incoming = false;
+    bool established = false;
+    for (const auto &call : calls) {
+        incoming |= call.promptIncoming;
+        established |= call.established;
+    }
+    const bool shouldRing = incoming && !established;
+    if (ringing != shouldRing) {
+        ringing = shouldRing;
+        if (ringing) {
+            hangupPlayback = static_cast<struct play *>(mem_deref(hangupPlayback));
+            playCallTone(&ringPlayback, "ring_aufile", true);
+        } else {
+            ringPlayback = static_cast<struct play *>(mem_deref(ringPlayback));
+        }
+    }
+    if (playHangup && !ringing && !established) {
+        hangupPlayback = static_cast<struct play *>(mem_deref(hangupPlayback));
+        playCallTone(&hangupPlayback, "hangup_aufile", false);
+    }
+    playHangup = false;
 }

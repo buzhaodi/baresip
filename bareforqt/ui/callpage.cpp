@@ -67,6 +67,10 @@ CallPage::CallPage()
     codecLabel->setWordWrap(true);
     details->addWidget(addressLabel);
     details->addWidget(codecLabel);
+    dtmfLabel = new QLabel;
+    dtmfLabel->setWordWrap(true);
+    dtmfLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    details->addWidget(dtmfLabel);
     details->addWidget(new QLabel(tr("音频输出设备")));
     output = new QComboBox;
     output->setMinimumContentsLength(14);
@@ -189,6 +193,8 @@ void CallPage::refreshCall()
     addressLabel->setText(active ? tr("SIP 地址\n%1").arg(call.address) : tr("请选择通话。"));
     codecLabel->setText(active ? tr("音频编码：%1").arg(call.codec.isEmpty() ? tr("未协商") : call.codec)
                    + (video ? tr("\n视频编码：%1").arg(call.videoCodec) : QString()) : QString());
+    dtmfLabel->setVisible(active && !call.receivedDigits.isEmpty());
+    dtmfLabel->setText(tr("已接收 DTMF：%1").arg(call.receivedDigits));
     controls->setCall(call, videoAvailable);
     mic->setEnabled(call.established && call.micGain >= 0);
     speaker->setEnabled(call.established && call.speakerGain >= 0);

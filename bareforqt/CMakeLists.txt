@@ -46,6 +46,9 @@ target_include_directories(bareforqt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PR
 target_link_libraries(bareforqt PRIVATE Qt6::Widgets baresip ${LINKLIBS})
 target_compile_definitions(bareforqt PRIVATE BAREFORQT_MODULE_DIR="$<TARGET_FILE_DIR:baresip_exe>")
 add_dependencies(bareforqt baresip_exe ${MODULES_DETECTED})
+configure_file(sounds/ring.wav sounds/ring.wav COPYONLY)
+configure_file(sounds/hangup.wav sounds/hangup.wav COPYONLY)
+target_compile_definitions(bareforqt PRIVATE BAREFORQT_SOUND_DIR="${CMAKE_CURRENT_BINARY_DIR}/sounds")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   configure_file(ui/app-icon.png bareforqt-icon.png COPYONLY)

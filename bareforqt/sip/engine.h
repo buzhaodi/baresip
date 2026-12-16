@@ -15,6 +15,7 @@
 struct mqueue;
 struct tmr;
 struct call;
+struct play;
 
 class SipEngine : public QThread {
     Q_OBJECT
@@ -47,6 +48,8 @@ private:
         bool flag;
     };
     void publish();
+    void playCallTone(struct play **playback, const char *key, bool ring);
+    void updateRinging(const QVector<SipCall> &calls);
     void applyAccountChanges();
     void closeCall(struct call *call);
     void execute(const Request &request);
@@ -62,6 +65,11 @@ private:
     mqueue *queue = nullptr;
     QSet<Request *> pending;
     QHash<QString, bool> muted;
+    QMutex receivedDigitsMutex;
+    QHash<QString, QString> receivedDigits;
+    QSet<QString> sendingDigits;
+    struct play *ringPlayback = nullptr, *hangupPlayback = nullptr;
+    bool handlesCallTones = false, ringing = false, playHangup = false;
     QSet<QString> answeredIncoming;
     QString closedCall;
     bool stopping = false;

@@ -28,6 +28,9 @@ CallControls::CallControls()
 void CallControls::setCall(const SipCall &snapshot, bool videoAvailable)
 {
     call = snapshot;
+    if (keypadReceived && call.id == keypadCallId)
+        keypadReceived->setText(call.receivedDigits.isEmpty() ? tr("尚未收到 DTMF") :
+            tr("已接收：%1").arg(call.receivedDigits));
     const bool active = !call.id.isEmpty();
     accept->setVisible(call.incoming);
     acceptVideo->setVisible(call.incoming && videoAvailable);
@@ -35,8 +38,9 @@ void CallControls::setCall(const SipCall &snapshot, bool videoAvailable)
     hangup->setText(call.incoming ? tr("拒接") : tr("挂断"));
     mute->setText(call.muted ? tr("取消静音") : tr("静音"));
     hold->setText(call.held ? tr("恢复") : tr("保持"));
-    for (auto *control : {mute, hold, keypad, transfer})
+    for (auto *control : {mute, hold, transfer})
         control->setEnabled(call.established);
+    keypad->setEnabled(call.established && !call.held);
 }
 
 void CallControls::request(SipAction action, bool flag)
@@ -48,24 +52,31 @@ void CallControls::request(SipAction action, bool flag)
 void CallControls::showKeypad()
 {
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("发送 DTMF 按键"));
+    dialog.setWindowTitle(tr("DTMF 通话键盘"));
     auto *keys = new QGridLayout(&dialog);
-    const QString digits = "123456789*0#";
+    const QString digits = "123A456B789C*0#D";
+    keypadCallId = call.id;
+    keypadReceived = new QLabel(call.receivedDigits.isEmpty() ? tr("尚未收到 DTMF") :
+        tr("已接收：%1").arg(call.receivedDigits));
+    keypadReceived->setWordWrap(true);
+    keypadReceived->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    keys->addWidget(keypadReceived, 0, 0, 1, 4);
     const QString id = call.id;
     for (int index = 0; index < digits.size(); ++index) {
         const QString digit(digits.at(index));
         auto *key = new QPushButton(digit);
-        keys->addWidget(key, index / 3, index % 3);
-        connect(key, &QPushButton::clicked, &dialog, [this, &dialog, keys, id, digit] {
+        keys->addWidget(key, 1 + index / 4, index % 4);
+        auto *shortcut = new QShortcut(QKeySequence(digit), &dialog);
+        shortcut->setAutoRepeat(false);
+        connect(shortcut, &QShortcut::activated, key, &QPushButton::click);
+        connect(key, &QPushButton::clicked, &dialog, [this, id, digit] {
+            if (digitInProgress || call.id != id || !call.established || call.held)
+                return;
+            digitInProgress = true;
             emit actionRequested(SipAction::Digit, id, digit, false);
-            for (int i = 0; i < keys->count(); ++i)
-                keys->itemAt(i)->widget()->setEnabled(false);
-            QTimer::singleShot(150, this, [this, id, dialog = QPointer<QDialog>(&dialog)] {
+            QTimer::singleShot(150, this, [this, id] {
                 emit actionRequested(SipAction::Digit, id, {}, false);
-                if (dialog) {
-                    for (auto *key : dialog->findChildren<QPushButton *>())
-                        key->setEnabled(true);
-                }
+                digitInProgress = false;
             });
         });
     }

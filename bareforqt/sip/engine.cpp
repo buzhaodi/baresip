@@ -130,6 +130,19 @@ void SipEngine::run()
         auto *self = static_cast<SipEngine *>(arg);
         if (event == BEVENT_VU_RX || event == BEVENT_VU_TX || event == BEVENT_CALL_RTCP)
             return;
+        if (event == BEVENT_CALL_DTMF_START) {
+            auto *call = bevent_get_call(data);
+            const QByteArray digit(bevent_get_text(data));
+            if (!call || digit.size() != 1 || !isDtmfDigit(digit.at(0)))
+                return;
+            const QString id = QString::fromUtf8(call_id(call));
+            if (id.isEmpty())
+                return;
+            QMutexLocker lock(&self->receivedDigitsMutex);
+            auto &sequence = self->receivedDigits[id];
+            sequence = (sequence + QLatin1Char(digit.at(0))).right(64);
+            return;
+        }
         if (event == BEVENT_CALL_TRANSFER_FAILED)
             emit self->problem(self->tr("对端拒绝了转接。"));
         if (event == BEVENT_AUDIO_ERROR)
@@ -154,7 +167,8 @@ void SipEngine::run()
         uag_set_exit_handler([](void *) { re_cancel(); }, nullptr);
         error = conf_modules();
         if (!error) {
-            if (!mod_find("menu.so") && !mod_find("menu"))
+            handlesCallTones = !mod_find("menu.so") && !mod_find("menu");
+            if (handlesCallTones)
                 conf_config()->call.accept = true;
             const auto video = configureVideoDevices();
             sendVideo = video.canSend;
@@ -192,11 +206,16 @@ void SipEngine::run()
     }
     mem_deref(events);
     bevent_unregister(onEvent);
+    ringPlayback = static_cast<struct play *>(mem_deref(ringPlayback));
+    hangupPlayback = static_cast<struct play *>(mem_deref(hangupPlayback));
+    ringing = playHangup = false;
+    sendingDigits.clear();
     tmr_cancel(&timer);
     if (userAgents) {
         ua_stop_all(true);
         ua_close();
     }
+    receivedDigits.clear();
     if (filterRegistered)
         AudioGain::stop();
     videoDisplay.stop();

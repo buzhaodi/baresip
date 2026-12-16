@@ -33,7 +33,7 @@ private:
     CallControls *controls;
     VideoView *picture;
     QListWidget *callList;
-    QLabel *callHeading, *caller, *avatar, *state, *addressLabel, *codecLabel;
+    QLabel *callHeading, *caller, *avatar, *state, *addressLabel, *codecLabel, *dtmfLabel;
     QComboBox *output;
     QSlider *mic, *speaker;
     QVector<SipCall> currentCalls;
