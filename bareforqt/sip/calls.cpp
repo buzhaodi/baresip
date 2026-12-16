@@ -64,7 +64,10 @@ SipCall describeCall(struct call *call)
     result.seconds = call_duration(call);
     result.incoming = call_state(call) == CALL_STATE_INCOMING;
     result.promptIncoming = result.incoming && account_answermode(call_account(call)) != ANSWERMODE_AUTO;
-    result.offeredVideo = result.incoming && call_has_video(call);
+    const bool hasVideo = call_has_video(call);
+    result.offeredVideo = result.incoming && hasVideo;
+    result.videoCall = hasVideo
+        && sdp_media_dir(stream_sdpmedia(video_strm(call_video(call)))) != SDP_INACTIVE;
     result.established = call_state(call) == CALL_STATE_ESTABLISHED;
     result.outgoing = call_is_outgoing(call);
     result.held = call_is_onhold(call);
@@ -74,7 +77,7 @@ SipCall describeCall(struct call *call)
         const auto *codec = video_codec(video, false);
         if (!codec)
             codec = video_codec(video, true);
-        if (codec || call_has_video(call))
+        if (codec || hasVideo)
             result.video = reinterpret_cast<quintptr>(video);
         if (codec)
             result.videoCodec = fromSip(codec->name);
@@ -128,6 +131,7 @@ void SipEngine::execute(const Request &request)
             SipCall failed;
             failed.address = publicUri(target ? fromSip(target) : QString::fromUtf8(request.value));
             failed.outgoing = true;
+            failed.videoCall = request.flag;
             failed.outcome = CallOutcome::OutgoingFailed;
             emit ended(failed);
         }
@@ -223,6 +227,8 @@ void SipEngine::publish()
             auto call = describeCall(static_cast<struct call *>(entry->data));
             if (call.id.isEmpty() || call.id == closedCall)
                 continue;
+            if (call.established && call.videoCall)
+                connectedVideoCalls.insert(call.id);
             if (call.incoming && answeredIncoming.contains(call.id)) {
                 call.incoming = call.promptIncoming = false;
                 call.status = tr("正在建立通话");
@@ -260,6 +266,7 @@ void SipEngine::closeCall(struct call *call, const QString &reason)
     playHangup = handlesCallTones;
     const bool answeredLocally = answeredIncoming.remove(id);
     const bool connected = connectedCalls.remove(id);
+    const bool connectedVideo = connectedVideoCalls.remove(id);
     const bool rejectedLocally = rejectedIncoming.remove(id);
     auto entry = describeCall(call);
     const auto code = call_scode(call);
@@ -271,6 +278,10 @@ void SipEngine::closeCall(struct call *call, const QString &reason)
     else
         entry.outcome = rejectedLocally || (!answeredLocally && reason == QStringLiteral("Rejected by user"))
             ? CallOutcome::Rejected : CallOutcome::Missed;
+    if (entry.outcome == CallOutcome::Answered)
+        entry.videoCall |= connectedVideo;
+    else
+        entry.videoCall = entry.outgoing ? call_video(call) != nullptr : call_has_video(call);
     emit ended(entry);
 }
 

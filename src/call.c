@@ -2101,6 +2101,7 @@ static void sipsess_estab_handler(const struct sip_msg *msg, void *arg)
 		return;
 
 	set_state(call, CALL_STATE_ESTABLISHED);
+	video_arm_startup_keyframes(call->video);
 
 	if (call->got_offer)
 		(void)update_streams(call);

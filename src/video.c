@@ -97,6 +97,8 @@ struct vtx {
 	char device[128];                  /**< Source device name        */
 	uint32_t ts_offset;                /**< Random timestamp offset   */
 	bool picup;                        /**< Send picture update       */
+	uint64_t startup_keyframe_start;   /**< First sendable frame time */
+	unsigned startup_keyframe_slot;   /**< Next second, one-based    */
 	int frames;                        /**< Number of frames sent     */
 	double efps;                       /**< Estimated frame-rate      */
 	uint64_t ts_base;                  /**< First RTP timestamp sent  */
@@ -369,6 +371,39 @@ static int packet_handler(bool marker, uint64_t ts,
 }
 
 
+void video_arm_startup_keyframes(struct video *v)
+{
+	if (!v || !v->cfg.startup_keyframes)
+		return;
+
+	mtx_lock(v->vtx.lock_enc);
+	v->vtx.startup_keyframe_slot = 1;
+	mtx_unlock(v->vtx.lock_enc);
+}
+
+
+static void startup_keyframe_update(struct vtx *vtx)
+{
+	uint64_t now, second;
+
+	if (!vtx->startup_keyframe_slot)
+		return;
+
+	now = tmr_jiffies_usec();
+	if (vtx->startup_keyframe_slot == 1)
+		vtx->startup_keyframe_start = now;
+
+	second = (now - vtx->startup_keyframe_start) / 1000000;
+	if (second >= 3) {
+		vtx->startup_keyframe_slot = 0;
+	}
+	else if (second + 1 >= vtx->startup_keyframe_slot) {
+		vtx->picup = true;
+		vtx->startup_keyframe_slot = second == 2 ? 0 : second + 2;
+	}
+}
+
+
 /**
  * Encode video and send via RTP stream
  *
@@ -418,6 +453,11 @@ static void encode_rtp_send(struct vtx *vtx, struct vidframe *frame,
 
 	mtx_lock(vtx->lock_enc);
 
+	/* Wait for sendable media so ICE or SRTP setup cannot spend the window. */
+	if (vtx->startup_keyframe_slot &&
+	    !stream_tx_enabled(vtx->video->strm))
+		goto out;
+
 	/* Convert image */
 	if (frame->fmt != (enum vidfmt)vtx->video->cfg.enc_fmt) {
 
@@ -452,6 +492,7 @@ static void encode_rtp_send(struct vtx *vtx, struct vidframe *frame,
 		vtx->fmt = frame->fmt;
 
 	/* Encode the whole picture frame */
+	startup_keyframe_update(vtx);
 	err = vtx->vc->ench(vtx->enc, vtx->picup, frame, timestamp);
 	if (err)
 		goto out;

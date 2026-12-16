@@ -64,6 +64,7 @@ static struct config core_config = {
 		.burst_bits = 0,
 		.fps = 30,
 		.fullscreen = true,
+		.startup_keyframes = true,
 		.enc_fmt = VID_FMT_YUV420P,
 	},
 
@@ -463,6 +464,8 @@ int config_parse_conf(struct config *cfg, const struct conf *conf)
 	(void)conf_get_u32(conf, "video_sendrate", &cfg->video.send_bitrate);
 	(void)conf_get_u32(conf, "video_burst_bits", &cfg->video.burst_bits);
 	(void)conf_get_float(conf, "video_fps", &cfg->video.fps);
+	(void)conf_get_bool(conf, "video_startup_keyframes",
+			    &cfg->video.startup_keyframes);
 	(void)conf_get_bool(conf, "video_fullscreen", &cfg->video.fullscreen);
 
 	conf_get_vidfmt(conf, "videnc_format", &cfg->video.enc_fmt);
@@ -640,6 +643,7 @@ int config_print(struct re_printf *pf, const struct config *cfg)
 			 "video_bitrate\t\t%u\n"
 			 "video_fps\t\t%.2f\n"
 			 "video_fullscreen\t%s\n"
+			 "video_startup_keyframes\t%s\n"
 			 "videnc_format\t\t%s\n"
 			 "\n",
 			 cfg->video.src_mod, cfg->video.src_dev,
@@ -647,6 +651,7 @@ int config_print(struct re_printf *pf, const struct config *cfg)
 			 cfg->video.width, cfg->video.height,
 			 cfg->video.bitrate, cfg->video.fps,
 			 cfg->video.fullscreen ? "yes" : "no",
+			 cfg->video.startup_keyframes ? "yes" : "no",
 			 vidfmt_name(cfg->video.enc_fmt));
 	if (err)
 		return err;
@@ -894,12 +899,14 @@ static int core_config_template(struct re_printf *pf, const struct config *cfg)
 			  "video_bitrate\t\t%u\n"
 			  "video_fps\t\t%.2f\n"
 			  "video_fullscreen\tno\n"
+			  "video_startup_keyframes\t%s\n"
 			  "videnc_format\t\t%s\n"
 			  ,
 			  default_video_device(),
 			  default_video_display(),
 			  cfg->video.width, cfg->video.height,
 			  cfg->video.bitrate, cfg->video.fps,
+			  cfg->video.startup_keyframes ? "yes" : "no",
 			  vidfmt_name(cfg->video.enc_fmt));
 
 	err |= re_hprintf(pf,

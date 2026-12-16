@@ -30,9 +30,10 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     };
     auto *root = sections->invisibleRootItem();
     auto *accountSection = add(root, tr("SIP 账号"), "Accounts");
-    auto *media = add(root, tr("音视频"), {});
+    auto *media = add(root, tr("音视频"), "Media");
     add(media, tr("声音与麦克风"), "Audio");
     add(media, tr("摄像头与视频"), "Video");
+    media->setExpanded(true);
     add(root, tr("录制"), "Recording");
     auto *communication = add(root, tr("通话与网络"), {});
     add(communication, tr("通话设置"), "Core");

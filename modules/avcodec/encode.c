@@ -182,6 +182,10 @@ static int open_encoder(struct videnc_state *st,
 	st->ctx->time_base.den = prm->fps;
 	st->ctx->gop_size = keyint * prm->fps;
 
+	/* Make requested refresh frames independently decodable when supported. */
+	if (st->ctx->priv_data)
+		av_opt_set_int(st->ctx->priv_data, "forced-idr", 1, 0);
+
 	if (0 == str_cmp(st->codec->name, "libx264")) {
 
 		av_opt_set(st->ctx->priv_data, "profile", "baseline", 0);

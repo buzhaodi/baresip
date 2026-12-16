@@ -100,7 +100,8 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
     };
 
     const QStringList primary = group == "Audio" ? QStringList{"audio_source", "audio_player", "audio_alert", "ring_aufile", "hangup_aufile"}
-                             : group == "Video" ? QStringList{"video_source", "video_size", "video_fps"}
+                             : group == "Video" ? QStringList{"video_source", "video_size", "video_fps", "video_startup_keyframes"}
+                             : group == "Media" ? QStringList{"video_startup_keyframes"}
                                                 : QStringList{};
     if (group == "Audio") {
         auto *help = new QLabel(tr("铃声文件留空时使用内置提示音，填 none 可关闭对应声音。"));

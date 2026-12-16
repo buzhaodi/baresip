@@ -28,6 +28,7 @@ QString CallHistory::record(const SipCall &call, const QStringList &recordings)
     entry.insert("address", call.address);
     entry.insert("name", call.name);
     entry.insert("outgoing", call.outgoing);
+    entry.insert("videoCall", call.videoCall);
     entry.insert("outcome", static_cast<int>(call.outcome));
     entry.insert("seconds", call.seconds);
     entry.insert("recordings", recordings);

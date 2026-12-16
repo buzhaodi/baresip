@@ -154,7 +154,14 @@ void configField(QFormLayout *form, const QString &key, const QString &value,
         formField(form, label, value, "enum", "320x240,640x480,854x480,960x540,1280x720,1920x1080", hint, std::move(update));
     else if (key == "video_fps")
         formField(form, label, value, "enum", "10,15,20,24,25,30,50,60", hint, std::move(update));
-    else if (key == "video_display")
+    else if (key == "video_startup_keyframes") {
+        auto *enabled = new QCheckBox(label);
+        enabled->setChecked(value.compare(QStringLiteral("no"), Qt::CaseInsensitive) != 0);
+        QObject::connect(enabled, &QCheckBox::toggled, enabled, [update](bool checked) {
+            update(checked ? QStringLiteral("yes") : QStringLiteral("no"));
+        });
+        form->addRow(enabled);
+    } else if (key == "video_display")
         optionField(form, label, value, catalog.displays, update);
     else if (key == "audio_codecs")
         multipleField(form, label, value, catalog.audioCodecs, update);

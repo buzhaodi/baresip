@@ -34,6 +34,7 @@ QString fieldLabel(const QString &key)
         {"ausrc_channels","录音声道数"}, {"ausrc_format","录音采样格式"}, {"ausrc_srate","录音采样率"},
         {"videnc_format","视频编码像素格式"}, {"video_bitrate","视频编码码率"},
         {"video_burst_bits","视频发送突发位数"}, {"video_fps","视频帧率"},
+        {"video_startup_keyframes","视频开头三秒每秒发送关键帧（默认开启）"},
         {"video_fullscreen","外部视频全屏（CLI）"}, {"video_sendrate","视频发送限速"},
         {"video_size","视频分辨率"}, {"call_accept","由 SIP 核心接收来电"},
         {"call_hold_other_calls","接听时保持其它通话"}, {"call_local_timeout","来电超时（秒）"},

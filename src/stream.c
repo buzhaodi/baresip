@@ -1324,6 +1324,12 @@ bool stream_is_ready(const struct stream *strm)
 }
 
 
+bool stream_tx_enabled(const struct stream *strm)
+{
+	return re_atomic_acq(&strm->tx.enabled);
+}
+
+
 static void update_menc_muxed(struct list *streaml, bool secure)
 {
 	struct le *le;

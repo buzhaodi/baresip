@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "calls.h"
 #include "audiogain.h"
 #include "runtimeconfig.h"
 #include "videodevices.h"
@@ -148,8 +149,12 @@ void SipEngine::run()
         if (event == BEVENT_AUDIO_ERROR)
             emit self->problem(self->tr("音频设备发生错误。"));
         if (event == BEVENT_CALL_ESTABLISHED) {
-            if (auto *call = bevent_get_call(data))
-                self->connectedCalls.insert(QString::fromUtf8(call_id(call)));
+            if (auto *call = bevent_get_call(data)) {
+                const auto id = QString::fromUtf8(call_id(call));
+                self->connectedCalls.insert(id);
+                if (describeCall(call).videoCall)
+                    self->connectedVideoCalls.insert(id);
+            }
         }
         if (event == BEVENT_CALL_CLOSED)
             self->closeCall(bevent_get_call(data), QString::fromUtf8(bevent_get_text(data)));
@@ -215,6 +220,7 @@ void SipEngine::run()
     ringing = playHangup = false;
     sendingDigits.clear();
     connectedCalls.clear();
+    connectedVideoCalls.clear();
     rejectedIncoming.clear();
     answeredIncoming.clear();
     tmr_cancel(&timer);

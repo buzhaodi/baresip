@@ -458,6 +458,7 @@ struct config_video {
 	double fps;             /**< Video framerate                */
 	bool fullscreen;        /**< Enable fullscreen display      */
 	int enc_fmt;            /**< Encoder pixelfmt (enum vidfmt) */
+	bool startup_keyframes; /**< Send startup video keyframes   */
 };
 
 /** Audio/Video Transport */

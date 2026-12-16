@@ -21,7 +21,7 @@ struct SipCall {
     unsigned seconds = 0;
     CallOutcome outcome = CallOutcome::Unknown;
     bool incoming = false, established = false, outgoing = false;
-    bool promptIncoming = false, offeredVideo = false;
+    bool promptIncoming = false, offeredVideo = false, videoCall = false;
     bool held = false, muted = false;
     int micGain = -1, speakerGain = -1;
     QStringList outputs;

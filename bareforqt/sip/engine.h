@@ -70,7 +70,7 @@ private:
     QSet<QString> sendingDigits;
     struct play *ringPlayback = nullptr, *hangupPlayback = nullptr;
     bool handlesCallTones = false, ringing = false, playHangup = false;
-    QSet<QString> answeredIncoming, connectedCalls, rejectedIncoming;
+    QSet<QString> answeredIncoming, connectedCalls, rejectedIncoming, connectedVideoCalls;
     QString closedCall;
     bool stopping = false;
     struct tmr *snapshotTimer = nullptr;

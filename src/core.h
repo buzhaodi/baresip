@@ -328,6 +328,8 @@ void stream_set_ldir(struct stream *s, enum sdp_dir dir);
 void stream_set_rtcp_interval(struct stream *s, uint32_t n);
 void stream_set_srate(struct stream *s, uint32_t srate_tx, uint32_t srate_rx);
 bool stream_is_ready(const struct stream *strm);
+bool stream_tx_enabled(const struct stream *strm);
+void video_arm_startup_keyframes(struct video *v);
 int  stream_print(struct re_printf *pf, const struct stream *s);
 void stream_remove_menc_media_state(struct stream *strm);
 enum media_type stream_type(const struct stream *strm);

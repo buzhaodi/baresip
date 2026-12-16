@@ -89,6 +89,21 @@ bool isVideoRecording(const QFileInfo &file)
     return file.suffix().compare("mp4", Qt::CaseInsensitive) == 0;
 }
 
+QString historyMediaType(const QVariantMap &entry)
+{
+    if (entry.contains("videoCall"))
+        return entry.value("videoCall").toBool() ? QObject::tr("视频通话") : QObject::tr("语音通话");
+
+    bool audio = false;
+    for (const auto &path : entry.value("recordings").toStringList()) {
+        const QFileInfo file(path);
+        if (isVideoRecording(file))
+            return QObject::tr("视频通话");
+        audio |= file.suffix().compare("wav", Qt::CaseInsensitive) == 0;
+    }
+    return audio ? QObject::tr("语音通话") : QObject::tr("类型未知");
+}
+
 QString recordingLabel(const QString &path)
 {
     return isVideoRecording(QFileInfo(path)) ? QObject::tr("播放录像") : QObject::tr("播放录音");
@@ -282,7 +297,8 @@ void DialerPage::refreshHistory()
         const auto details = tr("%1  ·  %2  ·  %3").arg(direction, status, duration);
         auto *item = new QListWidgetItem(recent);
         item->setData(Qt::UserRole, entry);
-        item->setData(Qt::AccessibleTextRole, tr("%1，%2，%3").arg(party, details, date));
+        const auto mediaType = historyMediaType(entry);
+        item->setData(Qt::AccessibleTextRole, tr("%1，%2，%3，%4").arg(party, mediaType, details, date));
 
         auto *row = new QWidget;
         auto *rowLayout = new QHBoxLayout(row);
@@ -294,7 +310,13 @@ void DialerPage::refreshHistory()
 
         auto *labels = new QVBoxLayout;
         labels->setSpacing(2);
-        for (const auto &text : {party, details, date})
+        auto *heading = new QHBoxLayout;
+        auto *mediaBadge = new QLabel(mediaType);
+        mediaBadge->setObjectName("historyMediaBadge");
+        heading->addWidget(mediaBadge);
+        heading->addWidget(new HistoryText(party), 1);
+        labels->addLayout(heading);
+        for (const auto &text : {details, date})
             labels->addWidget(new HistoryText(text));
         rowLayout->addLayout(labels, 1);
 
