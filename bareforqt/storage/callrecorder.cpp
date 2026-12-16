@@ -377,5 +377,5 @@ void CallRecorder::complete(bool success, const QString &error)
         : hasMedia ? tr("保存录制失败。%1 临时文件在 %2").arg(error, work->path())
                          : error;
     work.reset();
-    emit finished(message);
+    emit finished(message, saved ? destination : QString());
 }

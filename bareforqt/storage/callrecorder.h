@@ -27,7 +27,7 @@ public:
     static void captureAudio(quintptr audio, bool outgoing, const struct auframe &frame);
 
 signals:
-    void finished(const QString &message);
+    void finished(const QString &message, const QString &savedPath);
 
 private:
     void complete(bool success, const QString &error);

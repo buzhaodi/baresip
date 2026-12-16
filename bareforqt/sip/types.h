@@ -13,10 +13,13 @@ inline bool isDtmfDigit(char digit)
         || (digit >= 'A' && digit <= 'D');
 }
 
+enum class CallOutcome { Unknown = 0, Missed = 1, Rejected = 2, Answered = 3, OutgoingFailed = 4 };
+
 struct SipCall {
     QString id, address, localAddress, name, status, codec, videoCodec, receivedDigits;
     quintptr video = 0, audio = 0;
     unsigned seconds = 0;
+    CallOutcome outcome = CallOutcome::Unknown;
     bool incoming = false, established = false, outgoing = false;
     bool promptIncoming = false, offeredVideo = false;
     bool held = false, muted = false;

@@ -113,10 +113,16 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
         }
     });
     connect(&engine, &SipEngine::ended, this, [this](const SipCall &call) {
-        stopRecording(call.id);
         establishedCalls.remove(call.id);
+        const auto historyId = history.record(call, savedRecordings.take(call.id));
+        if (auto *recorder = recorders.value(call.id))
+            recordingHistoryIds.insert(recorder, historyId);
+        stopRecording(call.id);
         callsPage->forgetCall(call.id);
-        history.record(call);
+        dialer->setHistory(history.entries());
+    });
+    connect(dialer, &DialerPage::historyRemovalRequested, this, [this](const QString &id) {
+        history.remove(id);
         dialer->setHistory(history.entries());
     });
     connect(dialer, &DialerPage::accountStatusChanged, this, [this](const QString &status, bool registered) {
@@ -209,7 +215,16 @@ void MainWindow::startRecording(const SipCall &call, bool automatic)
     }
     const QString id = current.id;
     recorders.insert(id, recorder);
-    connect(recorder, &CallRecorder::finished, this, [this, id, recorder](const QString &message) {
+    connect(recorder, &CallRecorder::finished, this, [this, id, recorder](const QString &message, const QString &savedPath) {
+        const auto historyId = recordingHistoryIds.take(recorder);
+        if (!savedPath.isEmpty()) {
+            if (!historyId.isEmpty()) {
+                if (history.addRecording(historyId, savedPath))
+                    dialer->setHistory(history.entries());
+            } else if (establishedCalls.contains(id)) {
+                savedRecordings[id].append(savedPath);
+            }
+        }
         recorders.remove(id);
         recorder->deleteLater();
         callsPage->setRecording(id, false, false);

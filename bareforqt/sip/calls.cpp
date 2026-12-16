@@ -124,6 +124,13 @@ void SipEngine::execute(const Request &request)
         if (!error)
             error = ua_connect_dir(agent, nullptr, nullptr, target, request.flag ? VIDMODE_ON : VIDMODE_OFF,
                                    SDP_SENDRECV, sendVideo ? SDP_SENDRECV : SDP_RECVONLY);
+        if (error) {
+            SipCall failed;
+            failed.address = publicUri(target ? fromSip(target) : QString::fromUtf8(request.value));
+            failed.outgoing = true;
+            failed.outcome = CallOutcome::OutgoingFailed;
+            emit ended(failed);
+        }
         mem_deref(target);
     } else if (!call) {
         if (request.action == SipAction::Digit && request.value.isEmpty())
@@ -144,6 +151,9 @@ void SipEngine::execute(const Request &request)
         case SipAction::Hangup:
             if (request.flag && (call_state(call) != CALL_STATE_INCOMING || answeredIncoming.contains(callId)))
                 return;
+            if (!call_is_outgoing(call) && !answeredIncoming.contains(callId)
+                && (call_state(call) == CALL_STATE_INCOMING || call_state(call) == CALL_STATE_EARLY))
+                rejectedIncoming.insert(callId);
             ua_hangup(agent, call, call_state(call) == CALL_STATE_INCOMING ? 486 : 0, nullptr);
             break;
         case SipAction::Mute:
@@ -233,7 +243,7 @@ void SipEngine::publish()
     emit snapshot(accounts, calls);
 }
 
-void SipEngine::closeCall(struct call *call)
+void SipEngine::closeCall(struct call *call, const QString &reason)
 {
     if (!call)
         return;
@@ -248,10 +258,19 @@ void SipEngine::closeCall(struct call *call)
     }
     sendingDigits.remove(id);
     playHangup = handlesCallTones;
-    answeredIncoming.remove(id);
+    const bool answeredLocally = answeredIncoming.remove(id);
+    const bool connected = connectedCalls.remove(id);
+    const bool rejectedLocally = rejectedIncoming.remove(id);
     auto entry = describeCall(call);
-    entry.status = entry.seconds || call_scode(call) < 300 ? tr("已结束")
-                                                          : tr("失败（%1）").arg(call_scode(call));
+    const auto code = call_scode(call);
+    if (connected || entry.established || entry.seconds)
+        entry.outcome = CallOutcome::Answered;
+    else if (entry.outgoing)
+        entry.outcome = code == 486 || code == 600 || code == 603
+            ? CallOutcome::Rejected : CallOutcome::OutgoingFailed;
+    else
+        entry.outcome = rejectedLocally || (!answeredLocally && reason == QStringLiteral("Rejected by user"))
+            ? CallOutcome::Rejected : CallOutcome::Missed;
     emit ended(entry);
 }
 

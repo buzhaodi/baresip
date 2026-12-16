@@ -37,6 +37,8 @@ private:
     CallHistory history;
     QHash<QString, CallRecorder *> recorders;
     QSet<QString> establishedCalls;
+    QHash<QString, QStringList> savedRecordings;
+    QHash<CallRecorder *, QString> recordingHistoryIds;
     Tray tray;
     QHash<QString, QDialog *> incomingDialogs;
     SettingsPage *settings;

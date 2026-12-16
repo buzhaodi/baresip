@@ -51,7 +51,7 @@ private:
     void playCallTone(struct play **playback, const char *key, bool ring);
     void updateRinging(const QVector<SipCall> &calls);
     void applyAccountChanges();
-    void closeCall(struct call *call);
+    void closeCall(struct call *call, const QString &reason);
     void execute(const Request &request);
     static void receive(int, void *data, void *context);
     static void tick(void *context);
@@ -70,7 +70,7 @@ private:
     QSet<QString> sendingDigits;
     struct play *ringPlayback = nullptr, *hangupPlayback = nullptr;
     bool handlesCallTones = false, ringing = false, playHangup = false;
-    QSet<QString> answeredIncoming;
+    QSet<QString> answeredIncoming, connectedCalls, rejectedIncoming;
     QString closedCall;
     bool stopping = false;
     struct tmr *snapshotTimer = nullptr;

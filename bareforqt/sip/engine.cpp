@@ -147,8 +147,12 @@ void SipEngine::run()
             emit self->problem(self->tr("对端拒绝了转接。"));
         if (event == BEVENT_AUDIO_ERROR)
             emit self->problem(self->tr("音频设备发生错误。"));
+        if (event == BEVENT_CALL_ESTABLISHED) {
+            if (auto *call = bevent_get_call(data))
+                self->connectedCalls.insert(QString::fromUtf8(call_id(call)));
+        }
         if (event == BEVENT_CALL_CLOSED)
-            self->closeCall(bevent_get_call(data));
+            self->closeCall(bevent_get_call(data), QString::fromUtf8(bevent_get_text(data)));
         if (event == BEVENT_CALL_INCOMING && !mod_find("menu.so") && !mod_find("menu")) {
             auto *call = bevent_get_call(data);
             if (call && account_answermode(call_account(call)) == ANSWERMODE_AUTO)
@@ -210,6 +214,9 @@ void SipEngine::run()
     hangupPlayback = static_cast<struct play *>(mem_deref(hangupPlayback));
     ringing = playHangup = false;
     sendingDigits.clear();
+    connectedCalls.clear();
+    rejectedIncoming.clear();
+    answeredIncoming.clear();
     tmr_cancel(&timer);
     if (userAgents) {
         ua_stop_all(true);

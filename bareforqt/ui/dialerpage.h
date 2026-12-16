@@ -21,18 +21,29 @@ public:
 
 signals:
     void dialRequested(QString account, QString address, bool video);
+    void historyRemovalRequested(const QString &id);
     void accountStatusChanged(QString status, bool registered);
 
 private:
     void dial(bool video);
     void refreshDialButtons();
     void publishAccountStatus();
+    void refreshHistory();
+    void refreshHistoryActions();
+    void redial();
+    void playRecording();
+    void openRecording(const QString &path);
+    QVariantMap selectedEntry() const;
     QString accountText(const SipAccount &account) const;
 
     QVector<SipAccount> liveAccounts;
     QComboBox *accounts;
     QLineEdit *target;
     QListWidget *recent;
+    QLineEdit *historySearch;
+    QComboBox *historyFilter;
+    QPushButton *redialButton, *playButton, *removeButton;
+    QVariantList history;
     QPushButton *audioDial, *videoDial;
     QString videoStatus;
     QLabel *videoHint;
