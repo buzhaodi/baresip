@@ -65,6 +65,7 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
             restart();
     });
     connect(&engine, &SipEngine::ready, this, [this](bool audio, bool video) {
+        videoAvailable = video;
         settings->load();
         dialer->setCapabilities(audio, video);
         callsPage->setVideoAvailable(video);
@@ -87,16 +88,8 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
         dialer->setAccounts(accounts);
         settings->setAccounts(accounts);
         settings->setIdle(noCalls);
-        QSet<QString> ringing;
-        for (const auto &call : calls) {
-            if (!call.incoming)
-                continue;
-            ringing.insert(call.id);
-            if (!incoming.contains(call.id))
-                tray.notifyIncoming(call.name.isEmpty() ? call.address : call.name);
-        }
-        incoming = std::move(ringing);
         callsPage->setCalls(calls);
+        updateIncomingDialogs(calls);
     });
     connect(&engine, &SipEngine::ended, this, [this](const SipCall &call) {
         callsPage->forgetCall(call.id);
@@ -131,6 +124,73 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
     frameTimer->start();
     dialer->setHistory(history.entries());
     engine.start();
+}
+
+void MainWindow::updateIncomingDialogs(const QVector<SipCall> &calls)
+{
+    QSet<QString> ringing;
+    for (const auto &call : calls) {
+        if (!call.promptIncoming)
+            continue;
+        ringing.insert(call.id);
+        if (!incomingDialogs.contains(call.id))
+            incomingDialogs.insert(call.id, showIncomingDialog(call));
+    }
+    for (auto entry = incomingDialogs.begin(); entry != incomingDialogs.end();) {
+        if (ringing.contains(entry.key())) {
+            ++entry;
+            continue;
+        }
+        entry.value()->hide();
+        entry.value()->deleteLater();
+        entry = incomingDialogs.erase(entry);
+    }
+}
+
+QDialog *MainWindow::showIncomingDialog(const SipCall &call)
+{
+    auto *dialog = new QDialog(this, Qt::Dialog | Qt::WindowStaysOnTopHint);
+    dialog->setWindowTitle(tr("来电"));
+    dialog->setMinimumWidth(340);
+    auto *layout = new QVBoxLayout(dialog);
+    auto *caller = title(call.name.isEmpty() ? call.address : call.name, "heading");
+    caller->setTextFormat(Qt::PlainText);
+    caller->setWordWrap(true);
+    layout->addWidget(caller);
+    if (!call.name.isEmpty() && call.name != call.address) {
+        auto *address = new QLabel(call.address);
+        address->setTextFormat(Qt::PlainText);
+        address->setWordWrap(true);
+        layout->addWidget(address);
+    }
+    auto *buttons = new QDialogButtonBox;
+    layout->addWidget(buttons);
+    auto *accept = buttons->addButton(tr("接听"), QDialogButtonBox::AcceptRole);
+    accept->setDefault(true);
+    auto *decline = buttons->addButton(tr("拒接"), QDialogButtonBox::RejectRole);
+    decline->setProperty("danger", true);
+    auto bind = [this, dialog, id = call.id](QPushButton *button, SipAction action, bool flag) {
+        connect(button, &QPushButton::clicked, dialog, [this, id, action, flag] {
+            if (!engine.send(action, id, {}, flag)) {
+                statusBar()->showMessage(tr("SIP 引擎不可用。"), 5000);
+                return;
+            }
+            if (action == SipAction::Answer) {
+                callsPage->selectCall(id);
+                tray.showWindow();
+                openCalls();
+            }
+        });
+    };
+    bind(accept, SipAction::Answer, false);
+    if (videoAvailable && call.offeredVideo)
+        bind(buttons->addButton(tr("视频接听"), QDialogButtonBox::ActionRole), SipAction::Answer, true);
+    bind(decline, SipAction::Hangup, true);
+    tray.notifyIncoming(call.name.isEmpty() ? call.address : call.name);
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+    return dialog;
 }
 
 void MainWindow::restart()

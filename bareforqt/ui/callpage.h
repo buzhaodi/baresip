@@ -15,6 +15,7 @@ class CallPage : public QWidget {
 public:
     CallPage();
     void setCalls(const QVector<SipCall> &calls);
+    void selectCall(const QString &id);
     void setVideoAvailable(bool available);
     void forgetCall(const QString &id);
     quintptr videoStream() const;

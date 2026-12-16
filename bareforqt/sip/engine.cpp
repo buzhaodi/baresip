@@ -136,6 +136,11 @@ void SipEngine::run()
             emit self->problem(self->tr("音频设备发生错误。"));
         if (event == BEVENT_CALL_CLOSED)
             self->closeCall(bevent_get_call(data));
+        if (event == BEVENT_CALL_INCOMING && !mod_find("menu.so") && !mod_find("menu")) {
+            auto *call = bevent_get_call(data);
+            if (call && account_answermode(call_account(call)) == ANSWERMODE_AUTO)
+                call_start_answtmr(call, 0);
+        }
         // Registration and call lists are sampled after the core completes
         // the current event, including removal of a closed call.
         tmr_start(self->snapshotTimer, 0, tick, self);

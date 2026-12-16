@@ -61,6 +61,8 @@ SipCall describeCall(struct call *call)
     }
     result.seconds = call_duration(call);
     result.incoming = call_state(call) == CALL_STATE_INCOMING;
+    result.promptIncoming = result.incoming && account_answermode(call_account(call)) != ANSWERMODE_AUTO;
+    result.offeredVideo = result.incoming && call_has_video(call);
     result.established = call_state(call) == CALL_STATE_ESTABLISHED;
     result.outgoing = call_is_outgoing(call);
     result.held = call_is_onhold(call);
@@ -108,6 +110,7 @@ void SipEngine::execute(const Request &request)
     pl_set_str(&destination, request.value.constData());
     auto *call = uag_call_find(request.id.constData());
     auto *agent = call ? call_get_ua(call) : nullptr;
+    const auto callId = QString::fromUtf8(request.id);
     if (request.action == SipAction::Dial) {
         agent = uag_find_aor(request.id.constData());
         if (!agent) {
@@ -126,11 +129,17 @@ void SipEngine::execute(const Request &request)
     } else {
         switch (request.action) {
         case SipAction::Answer:
+            if (call_state(call) != CALL_STATE_INCOMING || answeredIncoming.contains(callId))
+                return;
             if (request.flag && !sendVideo && call_video(call))
                 call_set_video_ldir(call, SDP_RECVONLY);
             error = ua_hold_answer(agent, call, request.flag ? VIDMODE_ON : VIDMODE_OFF);
+            if (!error && closedCall != callId)
+                answeredIncoming.insert(callId);
             break;
         case SipAction::Hangup:
+            if (request.flag && (call_state(call) != CALL_STATE_INCOMING || answeredIncoming.contains(callId)))
+                return;
             ua_hangup(agent, call, call_state(call) == CALL_STATE_INCOMING ? 486 : 0, nullptr);
             break;
         case SipAction::Mute:
@@ -194,6 +203,10 @@ void SipEngine::publish()
             auto call = describeCall(static_cast<struct call *>(entry->data));
             if (call.id.isEmpty() || call.id == closedCall)
                 continue;
+            if (call.incoming && answeredIncoming.contains(call.id)) {
+                call.incoming = call.promptIncoming = false;
+                call.status = tr("正在建立通话");
+            }
             call.muted = muted.value(call.id);
             const auto levels = AudioGain::levels(call_audio(static_cast<struct call *>(entry->data)));
             call.micGain = levels.microphone;
@@ -214,6 +227,7 @@ void SipEngine::closeCall(struct call *call)
         return;
     closedCall = id;
     muted.remove(id);
+    answeredIncoming.remove(id);
     auto entry = describeCall(call);
     entry.status = entry.seconds || call_scode(call) < 300 ? tr("已结束")
                                                           : tr("失败（%1）").arg(call_scode(call));

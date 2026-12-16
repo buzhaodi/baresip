@@ -138,6 +138,17 @@ void CallPage::setCalls(const QVector<SipCall> &calls)
     refreshCall();
 }
 
+void CallPage::selectCall(const QString &id)
+{
+    for (int row = 0; row < callList->count(); ++row) {
+        auto *item = callList->item(row);
+        if (item->data(Qt::UserRole).toString() == id) {
+            callList->setCurrentItem(item);
+            return;
+        }
+    }
+}
+
 void CallPage::setVideoAvailable(bool available)
 {
     videoAvailable = available;

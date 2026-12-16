@@ -117,6 +117,21 @@ AccountSettings::AccountSettings(QStringList &accounts, int &selectedAccount,
         editPart(&AccountLine::parameters, setParameter(currentParts().parameters, "regint",
                                                         enabled ? "3600" : "0"));
     });
+    auto *answerMode = new QComboBox;
+    answerMode->addItem(tr("手动接听（弹窗）"), QStringLiteral("manual"));
+    answerMode->addItem(tr("自动应答"), QStringLiteral("auto"));
+    const bool autoAnswer = parameterValue(tail, "answermode").compare("auto", Qt::CaseInsensitive) == 0
+        || parameterValue(tail, "answerdelay").toInt() > 0;
+    answerMode->setCurrentIndex(autoAnswer ? 1 : 0);
+    form->addRow(tr("来电应答"), answerMode);
+    connect(answerMode, &QComboBox::activated, this, [answerMode, currentParts, editPart, refresh, this] {
+        auto parameters = setParameter(currentParts().parameters, "answermode",
+                                       answerMode->currentData().toString());
+        parameters = setParameter(parameters, "sip_autoanswer", "no");
+        parameters = setParameter(parameters, "answerdelay", {});
+        editPart(&AccountLine::parameters, parameters);
+        refreshLater(this, refresh);
+    });
     auto *advancedButton = new QToolButton;
     advancedButton->setText(tr("高级账号设置"));
     advancedButton->setCheckable(true);
@@ -131,7 +146,7 @@ AccountSettings::AccountSettings(QStringList &accounts, int &selectedAccount,
     });
     for (const auto &field : fields) {
         const QString key = QString::fromUtf8(field.key);
-        if (qstrcmp(field.group, "Accounts") || key == "transport")
+        if (qstrcmp(field.group, "Accounts") || key == "transport" || key == "answermode")
             continue;
         if (key == "auth_pass") {
             QString password = parameterValue(tail, key);

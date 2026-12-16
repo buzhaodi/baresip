@@ -62,6 +62,7 @@ private:
     mqueue *queue = nullptr;
     QSet<Request *> pending;
     QHash<QString, bool> muted;
+    QSet<QString> answeredIncoming;
     QString closedCall;
     bool stopping = false;
     struct tmr *snapshotTimer = nullptr;
