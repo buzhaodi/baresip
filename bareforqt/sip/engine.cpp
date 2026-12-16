@@ -69,6 +69,15 @@ void SipEngine::tick(void *context)
     auto *engine = static_cast<SipEngine *>(context);
     engine->applyAccountChanges();
     engine->publish();
+    QStringList loaded;
+    for (auto *entry = list_head(mod_list()); entry; entry = entry->next) {
+        const auto *module = mod_export(static_cast<struct mod *>(entry->data));
+        loaded.append(QString::fromUtf8(module->name));
+    }
+    if (loaded != engine->publishedModules) {
+        engine->publishedModules = loaded;
+        emit engine->modulesLoaded(loaded);
+    }
     tmr_start(engine->snapshotTimer, 500, tick, context);
 }
 
@@ -163,12 +172,6 @@ void SipEngine::run()
                 queue = events;
         }
         if (runLoop) {
-            QStringList loaded;
-            for (auto *entry = list_head(mod_list()); entry; entry = entry->next) {
-                const auto *module = mod_export(static_cast<struct mod *>(entry->data));
-                loaded.append(QString::fromUtf8(module->name));
-            }
-            emit modulesLoaded(loaded);
             emit deviceCatalogReady(collectDevices());
             emit ready(list_count(baresip_aucodecl()),
                        list_count(baresip_vidcodecl()));
@@ -198,6 +201,10 @@ void SipEngine::run()
     }
     conf_close();
     mod_close();
+    if (!publishedModules.isEmpty()) {
+        publishedModules.clear();
+        emit modulesLoaded(publishedModules);
+    }
     if (workers)
         re_thread_async_close();
     libre_close();

@@ -12,6 +12,15 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
                        QWidget *parent)
     : QWidget(parent)
 {
+    if (group == "LoadedModules") {
+        auto *layout = new QVBoxLayout(this);
+        loadedHeading = new QLabel;
+        loadedList = new QListWidget;
+        layout->addWidget(loadedHeading);
+        layout->addWidget(loadedList, 1);
+        setActiveModules(activeModules);
+        return;
+    }
     if (group == "Modules") {
         showModuleList(config);
         return;
@@ -27,9 +36,20 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
         const bool configured = std::any_of(listed.begin(), listed.end(), [&module](const QString &name) {
             return QFileInfo(name).baseName() == module.name;
         });
-        const QString state = activeModules.contains(group) ? tr("已加载")
-                           : module.built ? tr("已编译，未加载") : tr("当前版本未编译此模块");
-        form->addRow(tr("运行状态"), new QLabel(state));
+        moduleName = group;
+        moduleBuilt = module.built;
+        moduleState = new QLabel;
+        setActiveModules(activeModules);
+        form->addRow(tr("运行状态"), moduleState);
+        const auto notes = moduleNotes(group);
+        if (!notes.purpose.isEmpty()) {
+            auto *purpose = new QLabel(notes.purpose);
+            auto *impact = new QLabel(notes.impact);
+            purpose->setWordWrap(true);
+            impact->setWordWrap(true);
+            form->addRow(tr("模块用途"), purpose);
+            form->addRow(tr("启用后的影响"), impact);
+        }
         auto *enabled = new QCheckBox(tr("启动时加载"));
         enabled->setChecked(configured);
         form->addRow(enabled);
@@ -98,6 +118,21 @@ ConfigForm::ConfigForm(QStringList &config, const QString &group, const QString 
     }
     if (!count)
         form->addRow(new QLabel(tr("此模块没有独立配置项。")));
+}
+
+void ConfigForm::setActiveModules(const QStringList &activeModules)
+{
+    if (loadedList) {
+        loadedHeading->setText(activeModules.isEmpty()
+            ? tr("当前没有已加载的模块")
+            : tr("SIP 引擎已加载 %1 个模块").arg(activeModules.size()));
+        loadedList->clear();
+        loadedList->addItems(activeModules);
+    }
+    if (moduleState) {
+        moduleState->setText(activeModules.contains(moduleName) ? tr("已加载")
+            : moduleBuilt ? tr("已编译，未加载") : tr("当前构建未包含此模块"));
+    }
 }
 
 void ConfigForm::showModuleList(QStringList &config)

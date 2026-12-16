@@ -54,7 +54,7 @@ private:
     static void tick(void *context);
 
     QString directory;
-    QStringList runtimeAccounts;
+    QStringList runtimeAccounts, publishedModules;
     std::optional<QStringList> pendingAccounts;
     bool accountUpdateDeferred = false, sendVideo = false;
     QMutex queueMutex;

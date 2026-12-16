@@ -37,13 +37,14 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     add(communication, tr("媒体传输与 NAT"), "RTP & NAT");
     add(communication, tr("TLS 与加密"), "TLS & Encryption");
     auto *plugins = add(root, tr("高级模块"), {});
+    add(plugins, tr("当前已加载模块"), "LoadedModules");
     add(plugins, tr("模块加载顺序"), "Modules");
     auto *audioModules = add(plugins, tr("音频设备与编码"), {});
     auto *videoModules = add(plugins, tr("视频设备与编码"), {});
     auto *networkModules = add(plugins, tr("网络与安全"), {});
     auto *miscModules = add(plugins, tr("应用与工具"), {});
     const QStringList videoNames = {"v4l2","avcapture","avcodec","avfilter","avformat","fakevideo",
-        "gst","sdl","selfview","snapshot","swscale","vidbridge","vidinfo","vp8","vp9","x11","x11grab","aom"};
+        "gst","sdl","selfview","snapshot","swscale","vidbridge","vidinfo","av1","vp8","vp9","x11"};
     const QStringList networkNames = {"ice","stun","turn","natpmp","pcp","netroam","srtp","dtls_srtp","gzrtp",
         "httpd","httpreq","mqtt","ctrl_tcp","ctrl_dbus","serreg"};
     for (const auto &module : modules) {
@@ -125,6 +126,8 @@ void SettingsPage::setIdle(bool noCalls)
 void SettingsPage::setModules(const QStringList &modulesLoaded)
 {
     activeModules = modulesLoaded;
+    if (auto *form = dynamic_cast<ConfigForm *>(details->widget()))
+        form->setActiveModules(activeModules);
 }
 
 void SettingsPage::showSection()
