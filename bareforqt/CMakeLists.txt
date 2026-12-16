@@ -47,6 +47,20 @@ target_link_libraries(bareforqt PRIVATE Qt6::Widgets baresip ${LINKLIBS})
 target_compile_definitions(bareforqt PRIVATE BAREFORQT_MODULE_DIR="$<TARGET_FILE_DIR:baresip_exe>")
 add_dependencies(bareforqt baresip_exe ${MODULES_DETECTED})
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  configure_file(ui/app-icon.png bareforqt-icon.png COPYONLY)
+  configure_file(bareforqt.desktop.in bareforqt.desktop.gen @ONLY)
+  get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  set(launcher_name BareForQt)
+  if(multi_config)
+    set(launcher_name "BareForQt-$<CONFIG>")
+  endif()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${launcher_name}.desktop"
+    INPUT "${CMAKE_CURRENT_BINARY_DIR}/bareforqt.desktop.gen"
+    FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE
+      WORLD_READ WORLD_EXECUTE)
+endif()
+
 
 # FFmpeg exposes codec, format and hardware names accepted by the modules.
 if(TARGET avcodec OR TARGET avformat)

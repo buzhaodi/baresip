@@ -21,7 +21,8 @@ MainWindow::MainWindow(const QString &path) : engine(path), tray(this, [this] { 
     header->setObjectName("header");
     auto *bar = new QHBoxLayout(header);
     bar->setContentsMargins(20, 11, 20, 11);
-    auto *brandIcon = title("B", "brandIcon");
+    auto *brandIcon = new QLabel;
+    brandIcon->setPixmap(windowIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
     brandIcon->setFixedSize(36, 36);
     brandIcon->setAlignment(Qt::AlignCenter);
     bar->addWidget(brandIcon);

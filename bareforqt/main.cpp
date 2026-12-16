@@ -4,12 +4,14 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
+#include <QIcon>
 
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName("BareForQt");
     app.setOrganizationName("BareForQt");
+    app.setWindowIcon(QIcon(":/bareforqt/app-icon.png"));
     QFile theme(":/bareforqt/theme.qss");
     if (theme.open(QIODevice::ReadOnly))
         app.setStyleSheet(QString::fromUtf8(theme.readAll()));

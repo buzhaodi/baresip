@@ -5,7 +5,6 @@ QWidget#header, QWidget#card, QListWidget, QTreeWidget, QScrollArea {
 }
 QWidget#header { border-radius: 0; }
 QLabel#brand { font-size: 23px; font-weight: 750; }
-QLabel#brandIcon { background: #0753ed; color: white; border-radius: 9px; font-size: 22px; font-weight: bold; }
 QLabel#badge[connected="true"] { background: #d6f8e5; color: #00693a; }
 QSlider::groove:horizontal { height: 5px; background: #c8d9ef; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #0753ed; border-radius: 2px; }

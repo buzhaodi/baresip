@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=BareForQt
+Comment=Baresip desktop softphone
+Comment[zh_CN]=Baresip 桌面软电话
+Exec="$<TARGET_FILE:bareforqt>"
+Icon=@CMAKE_CURRENT_BINARY_DIR@/bareforqt-icon.png
+Terminal=false
+Categories=Network;Telephony;
