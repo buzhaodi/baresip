@@ -48,6 +48,7 @@ SipCall describeCall(struct call *call)
 {
     SipCall result;
     result.id = fromSip(call_id(call));
+    result.audio = reinterpret_cast<quintptr>(call_audio(call));
     result.address = publicUri(fromSip(call_peeruri(call)));
     result.name = fromSip(call_peername(call));
     switch (call_state(call)) {

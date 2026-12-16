@@ -1,6 +1,7 @@
 #pragma once
 #include "sip/engine.h"
 #include "storage/callhistory.h"
+#include "storage/videorecorder.h"
 #include "tray.h"
 #include <QHash>
 #include <QMainWindow>
@@ -24,11 +25,14 @@ private:
     void restart();
     void quit();
     void openCalls();
+    void toggleRecording(const SipCall &call);
+    void stopRecording();
     void updateIncomingDialogs(const QVector<SipCall> &calls);
     QDialog *showIncomingDialog(const SipCall &call);
 
     SipEngine engine;
     CallHistory history;
+    VideoRecorder recorder;
     Tray tray;
     QHash<QString, QDialog *> incomingDialogs;
     SettingsPage *settings;

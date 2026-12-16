@@ -31,6 +31,7 @@ set(qt_sources
   ui/settingslabels.cpp
   ui/advancedconfig.cpp
   storage/callhistory.cpp
+  storage/videorecorder.cpp
   ui/mainwindow.cpp
   ui/tray.cpp
   ui/dialerpage.cpp

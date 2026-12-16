@@ -34,16 +34,23 @@ void formField(QFormLayout *form, const QString &label, const QString &value,
             edit->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{0,10}"), edit));
         if (type == "float" || type == "double")
             edit->setValidator(new QDoubleValidator(edit));
-        if (type == "path") {
+        if (type == "path" || type == "directory") {
             auto *row = new QWidget;
             auto *layout = new QHBoxLayout(row);
             layout->setContentsMargins(0, 0, 0, 0);
             auto *browse = new QPushButton(QObject::tr("浏览"));
             layout->addWidget(edit, 1);
             layout->addWidget(browse);
-            QObject::connect(browse, &QPushButton::clicked, edit, [edit, update] {
-                QFileDialog dialog(edit, QObject::tr("选择文件或填写路径"), edit->text());
-                dialog.setFileMode(QFileDialog::AnyFile);
+            const bool directory = type == "directory";
+            QObject::connect(browse, &QPushButton::clicked, edit, [edit, update, directory] {
+                const QString title = directory ? QObject::tr("选择录音目录")
+                                                : QObject::tr("选择文件或填写路径");
+                QFileDialog dialog(edit, title, edit->text());
+                dialog.setFileMode(directory ? QFileDialog::Directory : QFileDialog::AnyFile);
+                if (directory) {
+                    dialog.setOption(QFileDialog::ShowDirsOnly);
+                    dialog.setLabelText(QFileDialog::Accept, QObject::tr("选择此目录"));
+                }
                 if (dialog.exec() == QDialog::Accepted) {
                     edit->setText(dialog.selectedFiles().value(0));
                     update(edit->text());
@@ -141,6 +148,8 @@ void configField(QFormLayout *form, const QString &key, const QString &value,
         optionField(form, label, value, catalog.microphones, update);
     else if (key == "audio_player" || key == "audio_alert")
         optionField(form, label, value, catalog.speakers, update);
+    else if (key == "snd_path")
+        formField(form, label, value, "directory", choices, hint, std::move(update));
     else if (key == "video_source")
         optionField(form, label, value, catalog.cameras, update);
     else if (key == "video_size")

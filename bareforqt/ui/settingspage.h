@@ -17,6 +17,7 @@ class SettingsPage : public QWidget {
 public:
     explicit SettingsPage(const QString &path, QWidget *parent = nullptr);
     void load();
+    QString recordingDirectory() const;
     void setAccounts(const QVector<SipAccount> &accounts);
     void setIdle(bool idle);
     void setAccountUpdate(const QString &message);

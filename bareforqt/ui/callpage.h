@@ -9,6 +9,7 @@ class QLabel;
 class QSlider;
 class QComboBox;
 class QListWidget;
+class QPushButton;
 
 class CallPage : public QWidget {
     Q_OBJECT
@@ -20,13 +21,15 @@ public:
     void forgetCall(const QString &id);
     quintptr videoStream() const;
     void showFrames(const VideoFrames &frames);
+    void setRecording(bool active, bool saving);
+    SipCall activeCall() const;
 
 signals:
     void newCall();
+    void recordingRequested(const SipCall &call);
     void actionRequested(SipAction action, QString id, QString value, bool flag);
 
 private:
-    SipCall activeCall() const;
     void refreshCall();
     void send(SipAction action, const QString &value = {}, bool flag = false);
 
@@ -35,10 +38,11 @@ private:
     QListWidget *callList;
     QLabel *callHeading, *caller, *avatar, *state, *addressLabel, *codecLabel, *dtmfLabel;
     QComboBox *output;
+    QPushButton *recordButton;
     QSlider *mic, *speaker;
     QVector<SipCall> currentCalls;
     QString selected;
     QStringList lastOutputs;
     QHash<QString, QString> outputChoices;
-    bool videoAvailable = false;
+    bool videoAvailable = false, recording = false, savingVideo = false;
 };

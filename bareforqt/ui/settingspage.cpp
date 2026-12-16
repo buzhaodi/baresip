@@ -2,6 +2,7 @@
 #include "accountsettings.h"
 #include "advancedconfig.h"
 #include "configform.h"
+#include "config/configdocument.h"
 #include "fields.h"
 
 #include <QtWidgets>
@@ -31,6 +32,7 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     auto *media = add(root, tr("音视频"), {});
     add(media, tr("声音与麦克风"), "Audio");
     add(media, tr("摄像头与视频"), "Video");
+    auto *recording = add(root, tr("录制"), {});
     auto *communication = add(root, tr("通话与网络"), {});
     add(communication, tr("通话设置"), "Core");
     add(communication, tr("SIP 与 DNS"), "Network & SIP");
@@ -44,11 +46,21 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     auto *networkModules = add(plugins, tr("网络与安全"), {});
     auto *miscModules = add(plugins, tr("应用与工具"), {});
     const QStringList videoNames = {"v4l2","avcapture","avcodec","avfilter","avformat","fakevideo",
-        "gst","sdl","selfview","snapshot","swscale","vidbridge","vidinfo","av1","vp8","vp9","x11"};
+        "gst","sdl","selfview","swscale","vidbridge","vidinfo","av1","vp8","vp9","x11"};
     const QStringList networkNames = {"ice","stun","turn","natpmp","pcp","netroam","srtp","dtls_srtp","gzrtp",
         "httpd","httpreq","mqtt","ctrl_tcp","ctrl_dbus","serreg"};
+    const QHash<QString, QString> recordingLabels = {
+        {"sndfile", tr("通话录音（sndfile）")},
+        {"aufile", tr("音频写入 WAV（aufile）")},
+        {"snapshot", tr("通话截图（snapshot）")},
+    };
     for (const auto &module : modules) {
         const QString name = QString::fromUtf8(module.name);
+        const auto recordingLabel = recordingLabels.constFind(name);
+        if (recordingLabel != recordingLabels.cend()) {
+            add(recording, recordingLabel.value(), name);
+            continue;
+        }
         auto *category = module.application ? miscModules : audioModules;
         if (videoNames.contains(name))
             category = videoModules;
@@ -96,6 +108,14 @@ void SettingsPage::load()
     selectedAccount = -1;
     status->setText(loaded ? QDir::toNativeSeparators(store.location()) : tr("无法读取配置文件。"));
     showSection();
+}
+
+QString SettingsPage::recordingDirectory() const
+{
+    auto path = ConfigDocument::values(config, "snd_path").value(0);
+    if (path.size() >= 2 && path.startsWith(u'"') && path.endsWith(u'"'))
+        path = path.mid(1, path.size() - 2);
+    return path;
 }
 
 void SettingsPage::setAccounts(const QVector<SipAccount> &live)

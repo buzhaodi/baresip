@@ -15,7 +15,7 @@ inline bool isDtmfDigit(char digit)
 
 struct SipCall {
     QString id, address, name, status, codec, videoCodec, receivedDigits;
-    quintptr video = 0;
+    quintptr video = 0, audio = 0;
     unsigned seconds = 0;
     bool incoming = false, established = false, outgoing = false;
     bool promptIncoming = false, offeredVideo = false;

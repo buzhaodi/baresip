@@ -1,4 +1,5 @@
 #include "audiogain.h"
+#include "storage/videorecorder.h"
 
 #include <QHash>
 #include <QMutex>
@@ -85,6 +86,7 @@ struct GainState {
             scale<int16_t>(frame, gain / 100.f);
         else if (gain < 100 && frame->fmt == AUFMT_FLOAT)
             scale<float>(frame, gain / 100.f);
+        VideoRecorder::captureAudio(reinterpret_cast<quintptr>(state->audio), Transmit, *frame);
         return 0;
     }
 };

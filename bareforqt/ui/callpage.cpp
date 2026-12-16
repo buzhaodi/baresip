@@ -77,6 +77,9 @@ CallPage::CallPage()
     output->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     output->addItem(tr("使用已配置的输出设备"), QString());
     details->addWidget(output);
+    recordButton = new QPushButton(tr("录制视频"));
+    details->addWidget(recordButton);
+    connect(recordButton, &QPushButton::clicked, this, [this] { emit recordingRequested(activeCall()); });
     details->addStretch();
     connect(output, &QComboBox::activated, this, [this](int index) {
         const QString id = output->itemData(index).toString();
@@ -174,12 +177,23 @@ void CallPage::showFrames(const VideoFrames &frames)
     picture->showFrames(frames);
 }
 
+void CallPage::setRecording(bool active, bool saving)
+{
+    recording = active;
+    savingVideo = saving;
+    refreshCall();
+}
+
 void CallPage::refreshCall()
 {
     const auto call = activeCall();
     const bool active = !call.id.isEmpty();
     const bool video = call.video != 0;
     picture->showStream(call.video);
+    recordButton->setVisible(video || recording || savingVideo);
+    recordButton->setEnabled(recording || (!savingVideo && video && call.established));
+    recordButton->setText(recording ? tr("停止录制") :
+                          savingVideo ? tr("正在保存录像…") : tr("录制视频"));
     callHeading->setText(!active ? tr("通话") : video ? tr("视频通话") : tr("语音通话"));
     avatar->setVisible(active && !video);
     const auto name = call.name.isEmpty() ? call.address : call.name;
