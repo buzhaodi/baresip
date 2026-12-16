@@ -56,7 +56,7 @@ AccountSettings::AccountSettings(QStringList &accounts, int &selectedAccount,
     });
     connect(add, &QPushButton::clicked, this, [this, &accounts, &selectedAccount, refresh] {
         selectedAccount = qMax(0, accounts.size() - 1);
-        accounts.insert(selectedAccount, "<sip:user@example.com>;regint=3600");
+        accounts.insert(selectedAccount, "<sip:user@example.com>;regint=3600;sipnat=rport");
         refreshLater(this, refresh);
     });
 
