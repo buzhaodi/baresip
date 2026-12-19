@@ -6,6 +6,7 @@
  */
 
 #include <stdio.h>
+#include <new>
 #include <re.h>
 extern "C" {
   #include <rem_video.h>
@@ -13,6 +14,7 @@ extern "C" {
 #include <baresip.h>
 #include <commctrl.h>
 #include <dshow.h>
+#include <dvdmedia.h>
 
 #if defined(_MSC_VER)
 #pragma comment(lib, "strmiids.lib")
@@ -100,10 +102,15 @@ DEFINE_GUID(CLSID_SampleGrabber, 0xc1f400a0, 0x3f08, 0x11d3,
 
 class Grabber;
 
+static const CLSID null_renderer = {
+	0xc1f400a4, 0x3f08, 0x11d3, {0x9f, 0x0b, 0, 0x60, 0x08, 0x03, 0x9e, 0x37}
+};
+
 struct vidsrc_st {
 	ICaptureGraphBuilder2 *capture;
 	IBaseFilter *grabber_filter;
 	IBaseFilter *dev_filter;
+	IBaseFilter *renderer;
 	ISampleGrabber *grabber;
 	IMoniker *dev_moniker;
 	IGraphBuilder *graph;
@@ -112,6 +119,8 @@ struct vidsrc_st {
 	Grabber *grab;
 
 	struct vidsz size;
+	bool bottom_up;
+	uint8_t *frame_buf;
 	vidsrc_frame_h *frameh;
 	void *arg;
 };
@@ -144,31 +153,22 @@ public:
 
 	STDMETHOD(BufferCB) (double sample_time, BYTE *buf, long buf_len)
 	{
-		int i, j = 0, k;
-		int buf_len_RGB32 = src->size.h*src->size.w;
-		uint32_t tmp_pix_RGB32;
-		uint32_t *buf_RGB32;
+		const size_t stride = (size_t)src->size.w * 4;
+		const size_t frame_size = stride * src->size.h;
 		struct vidframe vidframe;
 		uint64_t timestamp = (uint64_t)(sample_time * VIDEO_TIMEBASE);
-		if (buf_len != buf_len_RGB32 * 4) {
-			warning("dshow: BufferCB got %uB, "
-				"required %uB (%ux%u)\n",
-				buf_len, buf_len_RGB32 * 4,
-				src->size.w, src->size.h);
+		if (buf_len < 0 || (size_t)buf_len < frame_size)
 			return S_OK;
-		}
 
+		if (src->bottom_up) {
+			for (unsigned row = 0; row < src->size.h; ++row) {
+				memcpy(src->frame_buf + row * stride,
+				       buf + (src->size.h - row - 1) * stride,
+				       stride);
+			}
+			buf = src->frame_buf;
+		}
 		vidframe_init_buf(&vidframe, VID_FMT_RGB32, &src->size, buf);
-
-		//By default in Dshow, RGB32 image orientation is bottom-up
-		buf_RGB32 = (uint32_t *)buf;
-		for (i = buf_len_RGB32-1 ; i > buf_len_RGB32/2; i-=1) {
-			k = src->size.w*(j/src->size.w) + i%(src->size.w);
-			tmp_pix_RGB32 = buf_RGB32[k];
-			buf_RGB32[k] = buf_RGB32[i];
-			buf_RGB32[i] = tmp_pix_RGB32;
-			++j;
-		}
 
 		if (src->frameh)
 			src->frameh(&vidframe, timestamp, src->arg);
@@ -194,75 +194,56 @@ static struct vidsrc *vsrc;
 static int enum_devices(struct vidsrc_st *st, const char *name,
 			struct list *dev_list)
 {
-	ICreateDevEnum *dev_enum;
-	IEnumMoniker *enum_mon;
-	IMoniker *mon;
-	ULONG fetched;
+	ICreateDevEnum *dev_enum = NULL;
+	IEnumMoniker *enum_mon = NULL;
+	IMoniker *mon = NULL;
 	HRESULT res;
-	int id = 0;
 	int err = 0;
 
 	res = CoCreateInstance(CLSID_SystemDeviceEnum, NULL,
 			       CLSCTX_INPROC_SERVER,
 			       IID_ICreateDevEnum, (void**)&dev_enum);
-	if (res != NOERROR)
-		return ENOENT;
+	if (FAILED(res))
+		return ENODEV;
 
 	res = dev_enum->CreateClassEnumerator(CLSID_VideoInputDeviceCategory,
 					      &enum_mon, 0);
-	if (res != NOERROR)
-		return ENOENT;
+	dev_enum->Release();
+	if (res != S_OK)
+		return FAILED(res) ? ENODEV : 0;
 
-	enum_mon->Reset();
-	while (enum_mon->Next(1, &mon, &fetched) == S_OK) {
-
-		IPropertyBag *bag;
+	while (enum_mon->Next(1, &mon, NULL) == S_OK) {
+		IPropertyBag *bag = NULL;
 		VARIANT var;
-		char dev_name[256];
-		int len = 0;
+		char dev_name[1024] = {};
 
-		res = mon->BindToStorage(0, 0, IID_IPropertyBag,
+		VariantInit(&var);
+		res = mon->BindToStorage(NULL, NULL, IID_IPropertyBag,
 					 (void **)&bag);
-		if (!SUCCEEDED(res))
-			continue;
-
-		var.vt = VT_BSTR;
-		res = bag->Read(L"FriendlyName", &var, NULL);
-		if (NOERROR != res)
-			continue;
-
-		len = WideCharToMultiByte(CP_ACP, 0, var.bstrVal, -1,
-					  dev_name, sizeof(dev_name),
-					  NULL, NULL);
-
-		SysFreeString(var.bstrVal);
-		bag->Release();
-
-		if (len > 0) {
-			if (st) {
-				if (!str_isset(name) ||
-				    !str_casecmp(dev_name, name)) {
-					info("dshow: got device '%s' id=%d\n",
-					     name, id);
-					st->dev_moniker = mon;
-
-					return 0;
-				}
+		if (SUCCEEDED(res)) {
+			res = bag->Read(L"FriendlyName", &var, NULL);
+			if (SUCCEEDED(res) && var.vt == VT_BSTR) {
+				WideCharToMultiByte(CP_UTF8, 0, var.bstrVal, -1,
+						    dev_name, sizeof(dev_name),
+						    NULL, NULL);
 			}
-			else {
-				err = mediadev_add(dev_list, dev_name);
-				if (err) {
-					return err;
-				}
-			}
+			bag->Release();
 		}
+		VariantClear(&var);
 
+		if (st && (!str_isset(name) || !str_casecmp(name, "nil") ||
+			   (*dev_name && !str_casecmp(dev_name, name)))) {
+			st->dev_moniker = mon;
+			break;
+		}
+		if (!st && *dev_name)
+			err = mediadev_add(dev_list, dev_name);
 		mon->Release();
-		++id;
+		if (err)
+			break;
 	}
-
+	enum_mon->Release();
 	return err;
-
 }
 
 
@@ -330,131 +311,100 @@ static int add_sample_grabber(struct vidsrc_st *st)
 }
 
 
-static AM_MEDIA_TYPE *free_mt(AM_MEDIA_TYPE *mt)
+static void clear_media_type(AM_MEDIA_TYPE *mt)
 {
-	if (!mt)
-		return NULL;
-
-	if (mt->cbFormat) {
-		CoTaskMemFree((PVOID)mt->pbFormat);
-	}
-	if (mt->pUnk != NULL) {
+	CoTaskMemFree(mt->pbFormat);
+	if (mt->pUnk)
 		mt->pUnk->Release();
-		mt->pUnk = NULL;
-	}
+}
 
-	CoTaskMemFree((PVOID)mt);
 
+static const BITMAPINFOHEADER *bitmap_header(const AM_MEDIA_TYPE *mt)
+{
+	if (!mt->pbFormat)
+		return NULL;
+	if (mt->formattype == FORMAT_VideoInfo &&
+	    mt->cbFormat >= sizeof(VIDEOINFOHEADER))
+		return &((const VIDEOINFOHEADER *)mt->pbFormat)->bmiHeader;
+	if (mt->formattype == FORMAT_VideoInfo2 &&
+	    mt->cbFormat >= sizeof(VIDEOINFOHEADER2))
+		return &((const VIDEOINFOHEADER2 *)mt->pbFormat)->bmiHeader;
 	return NULL;
 }
 
 
-static int config_pin(struct vidsrc_st *st, IPin *pin)
+static void config_capture(struct vidsrc_st *st, const struct vidsz *size)
 {
-	AM_MEDIA_TYPE *mt = NULL;
-	AM_MEDIA_TYPE *best_mt = NULL;
-	IEnumMediaTypes *media_enum = NULL;
-	IAMStreamConfig *stream_conf = NULL;
-	VIDEOINFOHEADER *vih;
-	HRESULT hr;
-	int h;
-	int w;
-	int rh, rw;
-	int wh, rwrh;
-	int best_match = 0;
-	int err = 0;
+	IAMStreamConfig *config = NULL;
+	AM_MEDIA_TYPE *best = NULL;
+	uint64_t best_distance = UINT64_MAX;
+	int count, bytes;
 
-	if (!pin || !st)
-		return EINVAL;
+	if (FAILED(st->capture->FindInterface(&PIN_CATEGORY_CAPTURE,
+					     &MEDIATYPE_Video, st->dev_filter,
+					     IID_IAMStreamConfig,
+					     (void **)&config)))
+		return;
 
-	hr = pin->EnumMediaTypes(&media_enum);
-	if (FAILED(hr))
-		return ENODATA;
-	h = st->size.h;
-	w = st->size.w;
-	while ((hr = media_enum->Next(1, &mt, NULL)) == S_OK) {
-		if (mt->formattype != FORMAT_VideoInfo) {
-			mt = free_mt(mt);
-			continue;
-		}
+	if (SUCCEEDED(config->GetNumberOfCapabilities(&count, &bytes)) &&
+	    bytes == sizeof(VIDEO_STREAM_CONFIG_CAPS)) {
+		for (int index = 0; index < count; ++index) {
+			AM_MEDIA_TYPE *mt = NULL;
+			VIDEO_STREAM_CONFIG_CAPS caps;
+			if (FAILED(config->GetStreamCaps(index, &mt, (BYTE *)&caps)))
+				continue;
 
-		vih = (VIDEOINFOHEADER *) mt->pbFormat;
-		rw = vih->bmiHeader.biWidth;
-		rh = vih->bmiHeader.biHeight;
-
-		wh = w * h;
-		rwrh = rw * rh;
-		if (wh == rwrh) {
-			best_mt = free_mt(best_mt);
-			break;
-		}
-		else {
-			int diff = abs(rwrh - wh);
-
-			if (best_match != 0 && diff >= best_match)
-				mt = free_mt(mt);
-			else {
-				best_match = diff;
-				free_mt(best_mt);
-				best_mt = mt;
-				mt = NULL;
+			const auto *bmp = bitmap_header(mt);
+			if (bmp && bmp->biWidth > 0 && bmp->biHeight) {
+				const auto width = (int64_t)bmp->biWidth - size->w;
+				const auto height = llabs((int64_t)bmp->biHeight) -
+						    (int64_t)size->h;
+				const auto distance = (uint64_t)(llabs(width) + llabs(height));
+				if (distance < best_distance) {
+					if (best) {
+						clear_media_type(best);
+						CoTaskMemFree(best);
+					}
+					best = mt;
+					best_distance = distance;
+					continue;
+				}
 			}
+			clear_media_type(mt);
+			CoTaskMemFree(mt);
 		}
 	}
-	if (hr != S_OK)
-		mt = free_mt(mt);
-
-	if (mt == NULL && best_mt == NULL) {
-		err = ENODATA;
-		goto out;
+	if (best) {
+		config->SetFormat(best);
+		clear_media_type(best);
+		CoTaskMemFree(best);
 	}
-	if (mt == NULL)
-		mt = best_mt;
+	config->Release();
+}
 
-	hr = pin->QueryInterface(IID_IAMStreamConfig,
-				 (void **) &stream_conf);
-	if (FAILED(hr)) {
-		err = EINVAL;
-		goto out;
+
+static int read_capture_format(struct vidsrc_st *st)
+{
+	AM_MEDIA_TYPE mt = {};
+	if (FAILED(st->grabber->GetConnectedMediaType(&mt)))
+		return ENODATA;
+
+	int err = ENOTSUP;
+	const auto *bmp = bitmap_header(&mt);
+	if (bmp && bmp->biWidth > 0 && bmp->biHeight &&
+	    bmp->biBitCount == 32 && mt.subtype == MEDIASUBTYPE_RGB32) {
+		st->size.w = bmp->biWidth;
+		st->size.h = (unsigned)llabs((int64_t)bmp->biHeight);
+		st->bottom_up = bmp->biHeight > 0;
+		err = 0;
+		if (st->bottom_up) {
+			st->frame_buf = (uint8_t *)mem_alloc(
+				vidframe_size(VID_FMT_RGB32, &st->size), NULL);
+			if (!st->frame_buf)
+				err = ENOMEM;
+		}
 	}
-
-	vih = (VIDEOINFOHEADER *) mt->pbFormat;
-	hr = stream_conf->SetFormat(mt);
-	mt = free_mt(mt);
-	if (FAILED(hr)) {
-		err = ERANGE;
-		goto out;
-	}
-
-	hr = stream_conf->GetFormat(&mt);
-	if (FAILED(hr)) {
-		err = EINVAL;
-		goto out;
-	}
-	if (mt->formattype != FORMAT_VideoInfo) {
-		err = EINVAL;
-		goto out;
-	}
-
-	vih = (VIDEOINFOHEADER *)mt->pbFormat;
-	rw = vih->bmiHeader.biWidth;
-	rh = vih->bmiHeader.biHeight;
-
-	if (w != rw || h != rh) {
-		warning("dshow: config_pin: picture size mismatch: "
-			      "wanted %d x %d, got %d x %d\n",
-			      w, h, rw, rh);
-	}
-	st->size.w = rw;
-	st->size.h = rh;
-
- out:
-	if (media_enum)
-		media_enum->Release();
-	if (stream_conf)
-		stream_conf->Release();
-	free_mt(mt);
-
+	clear_media_type(&mt);
 	return err;
 }
 
@@ -478,16 +428,15 @@ static void destructor(void *arg)
 		st->dev_moniker->Release();
 	if (st->dev_filter)
 		st->dev_filter->Release();
-	if (st->capture) {
-		st->capture->RenderStream(&PIN_CATEGORY_CAPTURE,
-					  &MEDIATYPE_Video,
-					  NULL, NULL, NULL);
+	if (st->renderer)
+		st->renderer->Release();
+	if (st->capture)
 		st->capture->Release();
-	}
 	if (st->graph)
 		st->graph->Release();
 
 	delete st->grab;
+	mem_deref(st->frame_buf);
 }
 
 
@@ -500,8 +449,6 @@ static int alloc(struct vidsrc_st **stp, const struct vidsrc *vs,
 		 vidsrc_error_h *errorh, void *arg)
 {
 	struct vidsrc_st *st;
-	IEnumPins *pin_enum = NULL;
-	IPin *pin = NULL;
 	HRESULT hr;
 	int err;
 	(void)fmt;
@@ -523,7 +470,7 @@ static int alloc(struct vidsrc_st **stp, const struct vidsrc *vs,
 	st->frameh = frameh;
 	st->arg    = arg;
 
-	st->grab = new Grabber(st);
+	st->grab = new (std::nothrow) Grabber(st);
 	if (!st->grab) {
 		err = ENOMEM;
 		goto out;
@@ -568,27 +515,32 @@ static int alloc(struct vidsrc_st **stp, const struct vidsrc *vs,
 		goto out;
 	}
 
-	hr = st->dev_filter->EnumPins(&pin_enum);
-	if (pin_enum) {
-		pin_enum->Reset();
-		hr = pin_enum->Next(1, &pin, NULL);
-	}
-
-	add_sample_grabber(st);
-	err = config_pin(st, pin);
-	pin->Release();
+	config_capture(st, size);
+	err = add_sample_grabber(st);
 	if (err)
 		goto out;
+
+	hr = CoCreateInstance(null_renderer, NULL, CLSCTX_INPROC_SERVER,
+			      IID_IBaseFilter, (void **)&st->renderer);
+	if (FAILED(hr) || FAILED(st->graph->AddFilter(st->renderer,
+						    L"Null Renderer"))) {
+		err = ENODEV;
+		goto out;
+	}
 
 	hr = st->capture->RenderStream(&PIN_CATEGORY_CAPTURE,
 				       &MEDIATYPE_Video,
 				       st->dev_filter,
-				       NULL, st->grabber_filter);
+				       st->grabber_filter, st->renderer);
 	if (FAILED(hr)) {
 		warning("dshow: alloc: RenderStream failed\n");
 		err = ENODEV;
 		goto out;
 	}
+
+	err = read_capture_format(st);
+	if (err)
+		goto out;
 
 	hr = st->graph->QueryInterface(IID_IMediaControl,
 				       (void **) &st->mc);
@@ -615,30 +567,35 @@ static int alloc(struct vidsrc_st **stp, const struct vidsrc *vs,
 }
 
 
-static int module_init(void)
-{
-	int err;
-	if (CoInitialize(NULL) != S_OK)
-		return ENODATA;
-
-	err = vidsrc_register(&vsrc, baresip_vidsrcl(),
-			       "dshow", alloc, NULL);
-	if (err)
-		return err;
-
-	list_init(&vsrc->dev_list);
-	err = set_available_devices(&vsrc->dev_list);
-
-	return err;
-}
+static bool com_initialized;
 
 
 static int module_close(void)
 {
 	vsrc = (struct vidsrc *) mem_deref(vsrc);
-	CoUninitialize();
-
+	if (com_initialized) {
+		CoUninitialize();
+		com_initialized = false;
+	}
 	return 0;
+}
+
+
+static int module_init(void)
+{
+	const HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+	if (FAILED(hr) && hr != RPC_E_CHANGED_MODE)
+		return ENODATA;
+
+	com_initialized = SUCCEEDED(hr);
+	int err = vidsrc_register(&vsrc, baresip_vidsrcl(),
+				  "dshow", alloc, NULL);
+	if (!err)
+		err = set_available_devices(&vsrc->dev_list);
+	if (err)
+		module_close();
+
+	return err;
 }
 
 

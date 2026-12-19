@@ -68,6 +68,10 @@ DeviceOptions videoInputs()
         const auto name = text(source->name);
         if (name == "v4l2")
             continue;
+#ifdef Q_OS_WIN
+        if (name == "dshow" && !list_isempty(&source->dev_list))
+            list.append({"dshow,nil", QObject::tr("默认摄像头 (dshow)")});
+#endif
         if (name == "fakevideo")
             list.append({"fakevideo,nil", QObject::tr("测试画面 (fakevideo)")});
         else

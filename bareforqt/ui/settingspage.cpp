@@ -47,7 +47,7 @@ SettingsPage::SettingsPage(const QString &directory, QWidget *parent)
     auto *videoModules = add(plugins, tr("视频设备与编码"), {});
     auto *networkModules = add(plugins, tr("网络与安全"), {});
     auto *miscModules = add(plugins, tr("应用与工具"), {});
-    const QStringList videoNames = {"v4l2","avcapture","avcodec","avfilter","avformat","fakevideo",
+    const QStringList videoNames = {"v4l2","dshow","avcapture","avcodec","avfilter","avformat","fakevideo",
         "gst","sdl","selfview","snapshot","swscale","vidbridge","vidinfo","av1","vp8","vp9","x11"};
     const QStringList networkNames = {"ice","stun","turn","natpmp","pcp","netroam","srtp","dtls_srtp","gzrtp",
         "httpd","httpreq","mqtt","ctrl_tcp","ctrl_dbus","serreg"};

@@ -45,6 +45,7 @@ set_source_files_properties(${qt_sources} PROPERTIES LANGUAGE CXX)
 add_executable(bareforqt ${qt_sources} ui/resources.qrc "${CMAKE_CURRENT_BINARY_DIR}/fields.h")
 if(WIN32)
   enable_language(RC)
+  set_target_properties(bareforqt PROPERTIES WIN32_EXECUTABLE ON)
   target_sources(bareforqt PRIVATE ui/windows.rc)
   set_source_files_properties(ui/windows.rc PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/app-icon.ico")
