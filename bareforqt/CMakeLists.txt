@@ -43,6 +43,12 @@ set(qt_sources
 )
 set_source_files_properties(${qt_sources} PROPERTIES LANGUAGE CXX)
 add_executable(bareforqt ${qt_sources} ui/resources.qrc "${CMAKE_CURRENT_BINARY_DIR}/fields.h")
+if(WIN32)
+  enable_language(RC)
+  target_sources(bareforqt PRIVATE ui/windows.rc)
+  set_source_files_properties(ui/windows.rc PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/app-icon.ico")
+endif()
 set_target_properties(bareforqt PROPERTIES AUTOMOC ON AUTORCC ON CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_include_directories(bareforqt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/include" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(bareforqt PRIVATE Qt6::Widgets baresip ${LINKLIBS})
